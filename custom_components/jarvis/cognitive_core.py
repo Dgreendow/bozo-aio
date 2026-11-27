@@ -587,6 +587,13 @@ class SafetyManager:
             fname = st.attributes.get("friendly_name") or ""
             if "garage" in (st.entity_id + " " + fname).lower():
                 return True
+            # Bozo: an open INTERIOR door (bathroom, bedroom…) is not a breach.
+            try:
+                from . import bozo
+                if bozo.is_interior(self.hass, st.entity_id):
+                    return False
+            except Exception:  # noqa: BLE001
+                pass
             return not outdoor.is_outdoor(self.hass, st.entity_id, fname)
 
         for st in self.hass.states.async_all("binary_sensor"):

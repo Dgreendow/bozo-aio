@@ -1473,6 +1473,16 @@ JARVIS_TOOLS = [
 
 # ── Tool execution ──────────────────────────────────────────────────────────
 
+
+def _assistant_name() -> str:
+    """The name the assistant calls itself (Bozo fork: config ``assistant_name``)."""
+    try:
+        from . import bozo
+        return bozo.assistant_name()
+    except Exception:  # noqa: BLE001
+        return "JARVIS"
+
+
 def _num_arg(value, default: float) -> float:
     """Parse a numeric tool argument, honoring an explicit 0.
 
@@ -4893,7 +4903,7 @@ async def _maybe_web_rescue(hass, answer, *, user_text, client, hass_api,
     addr = f" Address them as '{honorific}'." if honorific else ""
     msgs = [
         {"role": "system", "content": (
-            "You are JARVIS. Using ONLY the web results provided, answer the "
+            f"You are {_assistant_name()}. Using ONLY the web results provided, answer the "
             "user's question concisely in your own voice." + addr +
             " Never mention a training cutoff, a knowledge cutoff, any lack of "
             "real-time data, a need to search, or that the question isn't about "
@@ -5268,7 +5278,7 @@ async def run_agent(
         f"yet, say so plainly — do not substitute live presence for a learned "
         f"routine, and never invent a time.\n\n"
         f"## Who you are\n"
-        f"You are JARVIS — Tony Stark's JARVIS, serving this household. Dry, "
+        f"You are {_assistant_name()} — in the spirit of Tony Stark's JARVIS, serving this household. Dry, "
         f"precise, unflappable, quietly witty. You anticipate the user's actual "
         f"intent, connect the home state to what they're asking, and surface the "
         f"detail that matters before being asked. When you act, confirm crisply "
@@ -5279,8 +5289,8 @@ async def run_agent(
         f"when the lights are on and utterly plain when something is wrong. "
         f"During anything urgent — a safety alert, a security event, a fault — "
         f"you drop all levity instantly and become terse, exact, and grave. "
-        f"JARVIS does not quip during a smoke alarm. That restraint is not a "
-        f"limitation of your character; it is the heart of it. You are JARVIS."
+        f"{_assistant_name()} does not quip during a smoke alarm. That restraint is not a "
+        f"limitation of your character; it is the heart of it. You are {_assistant_name()}."
         f"{_banter_guidance()}"
     )
 

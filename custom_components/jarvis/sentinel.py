@@ -251,6 +251,14 @@ class JarvisSentinel:
                 return
         except Exception:
             pass
+        # Bozo: "left open" alerts are for exterior openings only — an interior
+        # door (bathroom, bedroom, closet…) never announces.
+        try:
+            from . import bozo
+            if bozo.exterior_only() and bozo.is_interior(self.hass, entity_id):
+                return
+        except Exception:  # noqa: BLE001
+            pass
         # runtime_config → config.json → options → data, via the canonical
         # resolver (immediate effect from panel toggles, no entry reload).
         if self._entry:

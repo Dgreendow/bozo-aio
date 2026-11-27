@@ -87,6 +87,16 @@ def is_sleeping(
             return True, f"manual nap ({minutes_left:.0f}min remaining)"
         _NAP_UNTIL = None
 
+    # Bozo: an entity you control decides "asleep" (e.g. a template that is on
+    # only when everyone is in bed). Checked before anything that guesses.
+    try:
+        from . import bozo
+        _sig = bozo.sleep_entity_state(hass)
+        if _sig is not None:
+            return _sig, "bozo sleep entity"
+    except Exception:  # noqa: BLE001
+        pass
+
     # Wearable sleep signal (v6.63.0) — if a biometric sleep entity is present
     # and enabled, it's stronger evidence than bedroom occupancy. Opt-in; returns
     # None when unavailable, so this is a no-op on systems without a wearable.
@@ -99,6 +109,16 @@ def is_sleeping(
             # wearable says awake and no strong occupancy signal → trust awake
             return False, "wearable reports awake"
     except Exception:
+        pass
+
+    # Bozo: bedroom-occupancy guessing is OFF by default (a dog, a late night,
+    # someone asleep on the couch all fooled it). bozo_sleep_inference=true
+    # restores the upstream behaviour.
+    try:
+        from . import bozo
+        if not bozo.legacy_sleep_inference():
+            return False, "awake (bedroom guessing disabled)"
+    except Exception:  # noqa: BLE001
         pass
 
     # Bedroom + quiet hours

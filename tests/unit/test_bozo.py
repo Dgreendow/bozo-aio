@@ -1,0 +1,176 @@
+"""Bozo overlay: presence-driven quiet mode, the exempt-room exception, the
+sleep entity, interior-door detection, and the speech choke point.
+
+Pure Python — no Home Assistant runtime (see conftest.py / fakes.py)."""
+import json
+
+from fakes import FakeHass
+
+
+def _setup(load, monkeypatch, **cfg):
+    bozo = load("bozo")
+    jc = load("jarvis_config")
+    monkeypatch.setattr(jc, "get", lambda k, d=None: cfg.get(k, d))
+    return bozo
+
+
+def _hass(**states):
+    h = FakeHass()
+    for eid, st in states.items():
+        h.states.set(eid.replace("__", "."), st)
+    return h
+
+
+BASE = dict(
+    bozo_owner_person="person.dave",
+    bozo_quiet_when_home=["person.carly"],
+    bozo_location_sensor="sensor.dg_location",
+    bozo_exempt_locations=["garage"],
+)
+
+
+# ── quiet mode ───────────────────────────────────────────────────────────────
+
+def test_disabled_without_owner_is_always_normal(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    h = _hass(person__carly="home")
+    assert b.quiet_mode(h)[0] == "normal"
+
+
+def test_carly_home_is_quiet(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="home", sensor__dg_location="kitchen")
+    assert b.quiet_mode(h)[0] == "quiet"
+
+
+def test_carly_home_but_dave_in_garage_is_garage_only(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="home", sensor__dg_location="Garage")
+    assert b.quiet_mode(h)[0] == "garage_only"
+
+
+def test_owner_away_is_quiet_even_if_location_says_garage(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="not_home", person__carly="not_home", sensor__dg_location="garage")
+    assert b.quiet_mode(h)[0] == "quiet"
+
+
+def test_dave_alone_home_is_normal(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="not_home", sensor__dg_location="kitchen")
+    assert b.quiet_mode(h)[0] == "normal"
+
+
+def test_unknown_owner_state_fails_open(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="unavailable", person__carly="home")
+    assert b.quiet_mode(h)[0] == "normal"
+
+
+def test_manual_switch_forces_quiet(load, monkeypatch):
+    b = _setup(load, monkeypatch, bozo_quiet_entity="input_boolean.bozo_quiet", **BASE)
+    h = _hass(person__dave="home", person__carly="not_home",
+              input_boolean__bozo_quiet="on", sensor__dg_location="den")
+    assert b.quiet_mode(h)[0] == "quiet"
+
+
+# ── speaker filter (the announce choke point) ────────────────────────────────
+
+def test_filter_passes_everything_when_normal(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="not_home")
+    spk = ["media_player.kitchen", "media_player.garage_right"]
+    assert b.filter_speakers(h, spk, "briefing") == spk
+
+
+def test_filter_silences_when_quiet(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="home", sensor__dg_location="den")
+    assert b.filter_speakers(h, ["media_player.kitchen"], "briefing") == []
+
+
+def test_filter_keeps_only_garage_speaker_when_dave_in_garage(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="home", sensor__dg_location="garage")
+    spk = ["media_player.kitchen", "media_player.garage_right", "media_player.den"]
+    assert b.filter_speakers(h, spk, "observer") == ["media_player.garage_right"]
+
+
+def test_safety_and_direct_reply_always_pass(load, monkeypatch):
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="not_home", person__carly="home")
+    spk = ["media_player.kitchen"]
+    assert b.filter_speakers(h, spk, "hazard") == spk      # smoke / CO / water
+    assert b.filter_speakers(h, spk, "reply") == spk       # you asked it something
+
+
+def test_uncontexted_announcements_are_not_exempt(load, monkeypatch):
+    # callers that pass no context default to "chat" — proactive, so gated
+    b = _setup(load, monkeypatch, **BASE)
+    h = _hass(person__dave="home", person__carly="home", sensor__dg_location="den")
+    assert b.filter_speakers(h, ["media_player.kitchen"], "chat") == []
+
+
+# ── sleep ────────────────────────────────────────────────────────────────────
+
+def test_sleep_entity_drives_asleep(load, monkeypatch):
+    b = _setup(load, monkeypatch, bozo_sleep_entity="input_boolean.everyone_in_bed")
+    assert b.sleep_entity_state(_hass(input_boolean__everyone_in_bed="on")) is True
+    assert b.sleep_entity_state(_hass(input_boolean__everyone_in_bed="off")) is False
+    assert b.sleep_entity_state(_hass(input_boolean__everyone_in_bed="unavailable")) is None
+
+
+def test_no_sleep_entity_means_no_opinion(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    assert b.sleep_entity_state(_hass()) is None
+    assert b.legacy_sleep_inference() is False
+
+
+# ── interior doors ───────────────────────────────────────────────────────────
+
+def test_bathroom_doors_are_interior_by_name(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    h = _hass(binary_sensor__bathroom_door="on", binary_sensor__guest_bath_door="on")
+    assert b.is_interior(h, "binary_sensor.bathroom_door") is True
+    assert b.is_interior(h, "binary_sensor.guest_bath_door") is True
+
+
+def test_exterior_doors_windows_and_garage_are_not_interior(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    h = _hass(binary_sensor__back_door_contact="on", binary_sensor__garage_door_contact="on",
+              binary_sensor__bedroom_window="on", binary_sensor__porch_door="on")
+    for eid in ("binary_sensor.back_door_contact", "binary_sensor.garage_door_contact",
+                "binary_sensor.bedroom_window", "binary_sensor.porch_door"):
+        assert b.is_interior(h, eid) is False, eid
+
+
+def test_explicit_lists_override_name_guessing(load, monkeypatch):
+    b = _setup(load, monkeypatch,
+               bozo_interior_entities=["binary_sensor.basement_door"],
+               bozo_exterior_entities=["binary_sensor.bathroom_door"])
+    h = _hass()
+    assert b.is_interior(h, "binary_sensor.basement_door") is True
+    assert b.is_interior(h, "binary_sensor.bathroom_door") is False
+
+
+def test_floor_plan_kind_is_honoured(load, monkeypatch):
+    fp = json.dumps({"1f": [
+        {"type": "door", "kind": "interior", "entity": "binary_sensor.den_door"},
+        {"type": "door", "kind": "exterior", "entity": "binary_sensor.bath_slider"},
+    ]})
+    b = _setup(load, monkeypatch, floor_plan_elements=fp)
+    h = _hass()
+    assert b.is_interior(h, "binary_sensor.den_door") is True
+    assert b.is_interior(h, "binary_sensor.bath_slider") is False
+
+
+def test_non_door_entities_are_never_interior(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    assert b.is_interior(_hass(), "sensor.bathroom_temperature") is False
+
+
+# ── identity ─────────────────────────────────────────────────────────────────
+
+def test_assistant_name_defaults_to_bozo_and_is_configurable(load, monkeypatch):
+    assert _setup(load, monkeypatch).assistant_name() == "Bozo"
+    assert _setup(load, monkeypatch, assistant_name="Jeeves").assistant_name() == "Jeeves"

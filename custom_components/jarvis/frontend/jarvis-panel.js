@@ -44,22 +44,18 @@
  */
 const JARVIS3D = (function () {
   'use strict';
+  /* Dave's house: 2-story frame, long front-to-back, full-width enclosed porch in front,
+   * detached garage behind on the kitchen side. Feet. x -> right (front view), y -> rear.
+   * Origin = front-left corner of the porch. Same API as the stock model. */
+  var M = 3.28084;
+  var W = 24.4, PD = 8.2, D = 44.5, YB = 36.8, BWALL = 9, BRISE = 11.5;              // house width, porch depth, total depth
+  var WALL = 17, BASE_RISE = 8, PWALL = 8.5;     // 2-story eave, roof rise, porch eave
+  var GX0 = -12.8, GX1 = 1.6, GY0 = 63.3, GY1 = 81.7; // detached garage
+  var GWALL = 9, GBASE_RISE = 4.5;
+  var RISE = BASE_RISE, RIDGE = WALL + RISE, GRISE = GBASE_RISE, GRIDGE = GWALL + GRISE;
+  var OVH = 1.2, SCALE = 5.2, PITCH = 30 * Math.PI / 180;
+  var CENTER = [(GX0 + W) / 2, GY1 / 2, WALL * 0.45];
 
-  // ---------- real dimensions (feet) ----------
-  var GW = 30, HW = 33, D = 24;                 // garage W, house W, depth
-  var XG0 = 0, XGH = GW, XHE = GW + HW;         // garage 0..30, house 30..63
-  var WALL = 9;                                 // 1st-floor wall height = main eave
-  var BASE_RISE = 11, GBASE_RISE = 5;           // roof rises at pitch 1.0
-  var RISE = BASE_RISE, RIDGE = WALL + RISE;    // main roof: eave 9 -> ridge 20
-  var GWALL = 9, GRISE = GBASE_RISE, GRIDGE = GWALL + GRISE; // garage roof: eave 9 -> ridge 14
-  var RY = D / 2;                               // ridge centerline (depth) = 12
-  var OVH = 1.2;                                // roof overhang
-  var SCALE = 8.6;                              // feet -> px
-  var PITCH = 30 * Math.PI / 180;               // camera elevation
-  var CENTER = [(XG0 + XHE) / 2, RY, WALL * 0.5]; // rotate about model center
-
-  // ---------- per-render home spec (type/specs); fields left unset = approved default ----------
-  // garageBays, dormersFront, dormersRear: counts · chimney: 'right'|'left'|'none' · pitch: roof-rise scale
   var SPEC = {};
   function applySpec(s) {
     SPEC = s || {};
@@ -68,7 +64,6 @@ const JARVIS3D = (function () {
     GRISE = GBASE_RISE * p; GRIDGE = GWALL + GRISE;
   }
 
-  // ---------- palette (JARVIS dark-cyan HUD) ----------
   var C = {
     wallF: 'rgba(22,46,66,0.34)', wallS: 'rgba(0,242,254,0.5)',
     wallDk:'rgba(14,32,48,0.40)', wallSdk:'rgba(0,242,254,0.34)',
@@ -84,233 +79,159 @@ const JARVIS3D = (function () {
     glowOn:'rgba(0,242,254,0.5)', glowDom:'rgba(0,245,160,0.55)'
   };
 
-  // ---------- projection (turntable axonometric, orthographic) ----------
   function rot(p, t) {
     var x = p[0] - CENTER[0], y = p[1] - CENTER[1], z = p[2] - CENTER[2];
     var c = Math.cos(t), s = Math.sin(t);
-    return [x * c - y * s, x * s + y * c, z]; // rotated (rx, ry, z)
+    return [x * c + y * s, -x * s + y * c, z];
   }
   function project(p, thetaDeg) {
     var r = rot(p, thetaDeg * Math.PI / 180);
-    return [-r[0] * SCALE, -(r[1] * Math.sin(PITCH) + r[2] * Math.cos(PITCH)) * SCALE];
+    return [r[0] * SCALE, -(r[1] * Math.sin(PITCH) + r[2] * Math.cos(PITCH)) * SCALE];
   }
   function faceDepth(face, thetaDeg) {
     var t = thetaDeg * Math.PI / 180, cy = 0, cz = 0, n = face.p.length, i, r;
     for (i = 0; i < n; i++) { r = rot(face.p[i], t); cy += r[1]; cz += r[2]; }
     cy /= n; cz /= n;
-    return cy * Math.cos(PITCH) - cz * Math.sin(PITCH); // larger = farther from camera
+    return cy * Math.cos(PITCH) - cz * Math.sin(PITCH);
   }
 
-  // ---------- face helpers ----------
   function F(list, pts, fill, stroke, sw, extra) {
     var o = { p: pts, f: fill, s: stroke || C.edge, w: (sw == null ? 0.9 : sw) };
     if (extra) for (var k in extra) o[k] = extra[k];
     list.push(o);
   }
-  // quad on a vertical plane y=const (a wall facing front/back)
-  function wallY(L, y, x0, x1, z0, z1, f, s, w) { F(L, [[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]], f, s, w); }
-  // gable end on plane x=const: wall rect + triangle to ridge
-  function gableEnd(L, x, yA, yB, zWall, yPk, zPk, f, s, w) {
-    F(L, [[x,yA,0],[x,yB,0],[x,yB,zWall],[x,yPk,zPk],[x,yA,zWall]], f, s, w);
+  function wallX(L, x, y0, y1, z0, z1, f, s, w) { F(L, [[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]], f, s, w); }
+  function gableY(L, y, x0, x1, zWall, zPk, f, s, w) {
+    F(L, [[x0,y,0],[x1,y,0],[x1,y,zWall],[(x0+x1)/2,y,zPk],[x0,y,zWall]], f, s, w);
+  }
+  // gable roof, ridge running front-to-back at the x centre
+  function gableRoof(L, x0, x1, y0, y1, zE, zR, fL, sL, fR, sR) {
+    var N = 6, i, ya, yb, xm = (x0 + x1) / 2, ez = zE - OVH * (zR - zE) / ((x1 - x0) / 2);
+    for (i = 0; i < N; i++) {
+      ya = (y0 - OVH) + (y1 - y0 + 2 * OVH) * i / N; yb = (y0 - OVH) + (y1 - y0 + 2 * OVH) * (i + 1) / N;
+      F(L, [[x0-OVH,ya,ez],[x0-OVH,yb,ez],[xm,yb,zR],[xm,ya,zR]], fL, 'none', 0);
+      F(L, [[x1+OVH,ya,ez],[x1+OVH,yb,ez],[xm,yb,zR],[xm,ya,zR]], fR, 'none', 0);
+    }
+    F(L, [[x0-OVH,y0-OVH,ez],[x0-OVH,y1+OVH,ez],[xm,y1+OVH,zR],[xm,y0-OVH,zR]], 'none', sL, 0.9);
+    F(L, [[x1+OVH,y0-OVH,ez],[x1+OVH,y1+OVH,ez],[xm,y1+OVH,zR],[xm,y0-OVH,zR]], 'none', sR, 0.7);
   }
 
-  // ---------- a lit window on the front/back plane (y=const) ----------
-  function winY(L, GL, y, x0, x1, z0, z1, state, mull, faceOut, cols) {
+  function winY(L, GL, y, x0, x1, z0, z1, state, mull, faceOut) {
     var f = state === 'dom' ? C.winDom : state === 'on' ? C.winOn : C.winOff;
     var st = state === 'dom' ? C.glassDom : state === 'on' ? C.glassOn : C.glassOff;
-    var n = faceOut == null ? -0.06 : faceOut;
-    var yy = y + n;
+    var yy = y + (faceOut == null ? -0.06 : faceOut);
     F(L, [[x0,yy,z0],[x1,yy,z0],[x1,yy,z1],[x0,yy,z1]], f, st, 0.7);
     if (mull) {
       F(L, [[x0,yy,(z0+z1)/2],[x1,yy,(z0+z1)/2]], 'none', st, 0.4);
-      var nc = cols || 2, k;
-      for (k = 1; k < nc; k++) { var xm = x0 + (x1 - x0) * k / nc; F(L, [[xm,yy,z0],[xm,yy,z1]], 'none', st, 0.4); }
+      F(L, [[(x0+x1)/2,yy,z0],[(x0+x1)/2,yy,z1]], 'none', st, 0.4);
     }
-    if (state !== 'off' && GL) {
-      var g = state === 'dom' ? C.glowDom : C.glowOn;
-      GL.push({ p: [[x0-1.4,yy,z0-1.4],[x1+1.4,yy,z0-1.4],[x1+1.4,yy,z1+1.4],[x0-1.4,yy,z1+1.4]], f: g });
-    }
+    if (state !== 'off' && GL) GL.push({ p: [[x0-1.4,yy,z0-1.4],[x1+1.4,yy,z0-1.4],[x1+1.4,yy,z1+1.4],[x0-1.4,yy,z1+1.4]], f: state === 'dom' ? C.glowDom : C.glowOn });
   }
-  // window on the end plane (x=const)
   function winX(L, GL, x, y0, y1, z0, z1, state, mull, faceOut) {
     var f = state === 'dom' ? C.winDom : state === 'on' ? C.winOn : C.winOff;
     var st = state === 'dom' ? C.glassDom : state === 'on' ? C.glassOn : C.glassOff;
-    var n = faceOut == null ? 0.06 : faceOut;
-    var xx = x + n;
+    var xx = x + (faceOut == null ? 0.06 : faceOut);
     F(L, [[xx,y0,z0],[xx,y1,z0],[xx,y1,z1],[xx,y0,z1]], f, st, 0.7);
     if (mull) {
       F(L, [[xx,y0,(z0+z1)/2],[xx,y1,(z0+z1)/2]], 'none', st, 0.4);
       F(L, [[xx,(y0+y1)/2,z0],[xx,(y0+y1)/2,z1]], 'none', st, 0.4);
     }
-    if (state !== 'off' && GL) {
-      var g = state === 'dom' ? C.glowDom : C.glowOn;
-      GL.push({ p: [[xx,y0-1.4,z0-1.4],[xx,y1+1.4,z0-1.4],[xx,y1+1.4,z1+1.4],[xx,y0-1.4,z1+1.4]], f: g });
-    }
+    if (state !== 'off' && GL) GL.push({ p: [[xx,y0-1.4,z0-1.4],[xx,y1+1.4,z0-1.4],[xx,y1+1.4,z1+1.4],[xx,y0-1.4,z1+1.4]], f: state === 'dom' ? C.glowDom : C.glowOn });
   }
-
-  // ---------- a door on a front/back plane (y=const). hinge 'left'|'right'; ----------
-  // state 'open' → swings out (amber + glow), else flush cyan-dim. faceOut sets the side.
   function doorY(L, GL, y, x0, x1, z0, z1, faceOut, hinge, state) {
-    var n = faceOut, yy = y + n;
+    var yy = y + faceOut;
     if (state !== 'open') {
       F(L, [[x0,yy,z0],[x1,yy,z0],[x1,yy,z1],[x0,yy,z1]], C.doorOff, C.doorS, 0.8, { cls: 'door' });
       return;
     }
-    var w = x1 - x0, ang = 66 * Math.PI / 180, dir = n >= 0 ? 1 : -1;
+    var w = x1 - x0, ang = 66 * Math.PI / 180, dir = faceOut >= 0 ? 1 : -1;
     var dx = w * Math.cos(ang), dy = dir * w * Math.sin(ang);
-    var hx = hinge === 'right' ? x1 : x0;
-    var fx = hinge === 'right' ? x1 - dx : x0 + dx;
-    var fy = yy + dy;
+    var hx = hinge === 'right' ? x1 : x0, fx = hinge === 'right' ? x1 - dx : x0 + dx, fy = yy + dy;
     if (GL) GL.push({ p: [[hx,yy,z0],[fx,fy,z0],[fx,fy,z1],[hx,yy,z1]], f: C.doorOpenGlow });
-    F(L, [[x0,yy,z0],[x1,yy,z0],[x1,yy,z1],[x0,yy,z1]], 'rgba(2,8,14,0.92)', C.doorOpenS, 0.45);   // dark opening
-    F(L, [[hx,yy,z0],[fx,fy,z0],[fx,fy,z1],[hx,yy,z1]], C.doorOpen, C.doorOpenS, 0.9, { cls: 'door door-open' }); // swung leaf
+    F(L, [[x0,yy,z0],[x1,yy,z0],[x1,yy,z1],[x0,yy,z1]], 'rgba(2,8,14,0.92)', C.doorOpenS, 0.45);
+    F(L, [[hx,yy,z0],[fx,fy,z0],[fx,fy,z1],[hx,yy,z1]], C.doorOpen, C.doorOpenS, 0.9, { cls: 'door door-open' });
   }
-  // ---------- a slanted cellar bulkhead at the base of the rear wall ----------
-  function bulkhead(L, GL, x0, x1, state) {
-    var open = state === 'open', yTop = D, zTop = 3.0, yBot = D + 2.6, xm = (x0 + x1) / 2;
-    F(L, [[x0,yTop,0],[x0,yTop,zTop],[x0,yBot,0]], 'rgba(8,19,29,0.92)', C.dim, 0.5);   // left cheek
-    F(L, [[x1,yTop,0],[x1,yTop,zTop],[x1,yBot,0]], 'rgba(8,19,29,0.92)', C.dim, 0.5);   // right cheek
-    if (!open) {
-      F(L, [[x0,yTop,zTop],[x1,yTop,zTop],[x1,yBot,0],[x0,yBot,0]], 'rgba(11,26,38,0.95)', C.doorS, 0.8, { cls: 'door' });
-      F(L, [[xm,yTop,zTop],[xm,yBot,0]], 'none', C.doorS, 0.4);   // center seam
-    } else {
-      if (GL) GL.push({ p: [[x0,yTop,zTop],[x1,yTop,zTop],[x1,yTop,zTop+3.4],[x0,yTop,zTop+3.4]], f: C.doorOpenGlow });
-      F(L, [[x0,yTop,zTop],[x1,yTop,zTop],[x1,yBot,0],[x0,yBot,0]], 'rgba(2,8,14,0.95)', C.doorOpenS, 0.5);  // hole into ground
-      F(L, [[x0,yTop,zTop],[x1,yTop,zTop],[x1,yTop,zTop+3.4],[x0,yTop,zTop+3.4]], C.doorOpen, C.doorOpenS, 0.85, { cls: 'door door-open' }); // raised leaves
-    }
+  function doorX(L, x, y0, y1, z0, z1, faceOut) {
+    var xx = x + faceOut;
+    F(L, [[xx,y0,z0],[xx,y1,z0],[xx,y1,z1],[xx,y0,z1]], C.doorOff, C.doorS, 0.8, { cls: 'door' });
   }
-
-  function dormerFront(L, GL, cx, state) {
-    var w = 6, yF = 1.6, zSill = WALL + 2.2, zHead = WALL + 6.2, zPk = WALL + 8.2, yBack = 6.2;
-    var wf = 'rgba(14,30,44,0.96)', rf = 'rgba(8,19,29,0.97)', es = C.roofSdk;
-    // side walls (triang│ following slope back into roof)
-    F(L, [[cx-w/2,yF,zSill],[cx-w/2,yF,zHead],[cx-w/2,yBack,WALL+RISE*(1-(yBack)/RY)]], wf, es, 0.55);
-    F(L, [[cx+w/2,yF,zSill],[cx+w/2,yF,zHead],[cx+w/2,yBack,WALL+RISE*(1-(yBack)/RY)]], wf, es, 0.55);
-    // little gable roof (two slopes from the dormer peak back to the main slope)
-    F(L, [[cx-w/2,yF,zHead],[cx,yF,zPk],[cx,yBack,WALL+RISE*(1-(yBack)/RY)+1.2],[cx-w/2,yBack,WALL+RISE*(1-(yBack)/RY)]], rf, es, 0.55);
-    F(L, [[cx+w/2,yF,zHead],[cx,yF,zPk],[cx,yBack,WALL+RISE*(1-(yBack)/RY)+1.2],[cx+w/2,yBack,WALL+RISE*(1-(yBack)/RY)]], rf, es, 0.55);
-    // front face (the bit that holds the window)
-    F(L, [[cx-w/2,yF,zSill],[cx+w/2,yF,zSill],[cx+w/2,yF,zHead],[cx-w/2,yF,zHead]], wf, C.wallS, 0.7);
-    F(L, [[cx-w/2,yF,zHead],[cx+w/2,yF,zHead],[cx,yF,zPk]], wf, C.wallS, 0.7);
-    // window
-    winY(L, GL, yF, cx-1.95, cx+1.95, zSill+0.4, zHead-0.4, state, true, -0.05);
-  }
-  // ---------- the rear dormer with a ROUND window (the upstairs bath) ----------
-  function dormerRearRound(L, GL, cx, state) {
-    var w = 7, yB = D - 1.6, zSill = WALL + 2.0, zHead = WALL + 6.6, zPk = WALL + 8.4, yFwd = D - 6.2;
-    var wf = 'rgba(14,30,44,0.96)', rf = 'rgba(8,19,29,0.97)', es = C.roofSdk;
-    var zSlope = function (yy) { return WALL + RISE * (1 - (D - yy) / RY); };
-    F(L, [[cx-w/2,yB,zSill],[cx-w/2,yB,zHead],[cx-w/2,yFwd,zSlope(yFwd)]], wf, es, 0.55);
-    F(L, [[cx+w/2,yB,zSill],[cx+w/2,yB,zHead],[cx+w/2,yFwd,zSlope(yFwd)]], wf, es, 0.55);
-    F(L, [[cx-w/2,yB,zHead],[cx,yB,zPk],[cx,yFwd,zSlope(yFwd)+1.2],[cx-w/2,yFwd,zSlope(yFwd)]], rf, es, 0.55);
-    F(L, [[cx+w/2,yB,zHead],[cx,yB,zPk],[cx,yFwd,zSlope(yFwd)+1.2],[cx+w/2,yFwd,zSlope(yFwd)]], rf, es, 0.55);
-    F(L, [[cx-w/2,yB,zSill],[cx+w/2,yB,zSill],[cx+w/2,yB,zHead],[cx-w/2,yB,zHead]], wf, C.wallS, 0.7);
-    F(L, [[cx-w/2,yB,zHead],[cx+w/2,yB,zHead],[cx,yB,zPk]], wf, C.wallS, 0.7);
-    // round window approximated by an octagon on the y=yB plane
-    var cz = (zSill + zHead) / 2 + 0.3, r = 1.7, pts = [], i, a;
-    var f = state === 'dom' ? C.winDom : state === 'on' ? C.winOn : C.winOff;
-    var stk = state === 'dom' ? C.glassDom : state === 'on' ? C.glassOn : C.glassOff;
-    for (i = 0; i < 8; i++) { a = Math.PI / 8 + i * Math.PI / 4; pts.push([cx + r * Math.cos(a), yB - 0.05, cz + r * Math.sin(a)]); }
-    F(L, pts, f, stk, 0.7);
-    if (state !== 'off' && GL) GL.push({ p: [[cx-r-1.2,yB-0.05,cz-r-1.2],[cx+r+1.2,yB-0.05,cz-r-1.2],[cx+r+1.2,yB-0.05,cz+r+1.2],[cx-r-1.2,yB-0.05,cz+r+1.2]], f: state==='dom'?C.glowDom:C.glowOn });
-  }
-
-  // ---------- garage doors (count = SPEC.garageBays, default 3; fill the garage front) ----------
-  function garageDoors(L, GL, state, openState) {
-    var bays = SPEC.garageBays > 0 ? SPEC.garageBays : 3, gap = 1.8;
-    var dw = (GW - gap * (bays + 1)) / bays, z0 = 0.4, z1 = 7.4, i, x0;
+  function garageDoor(L, GL, state, openState) {
+    var gap = 2.2, x0 = GX0 + gap, x1 = GX1 - gap, z0 = 0.4, z1 = 7.6, y = GY0 - 0.06, k;
     var open = openState === 'open', lit = state === 'on' || state === 'dom';
     var f = open ? C.doorOpen : lit ? C.doorOn : C.doorOff;
     var s = open ? C.doorOpenS : lit ? C.glassOn : C.doorS;
     var cls = open ? 'gdoor door-open' : 'gdoor';
-    for (i = 0; i < bays; i++) {
-      x0 = gap + i * (dw + gap);
-      F(L, [[x0,-0.06,z0],[x0+dw,-0.06,z0],[x0+dw,-0.06,z1],[x0,-0.06,z1]], f, s, 1.0, { cls: cls });
-      for (var k = 1; k < 4; k++) { var zz = z0 + (z1 - z0) * k / 4; F(L, [[x0,-0.06,zz],[x0+dw,-0.06,zz]], 'none', s, 0.45); }
-      if ((open || lit) && GL) GL.push({ p: [[x0-1.2,-0.06,z0],[x0+dw+1.2,-0.06,z0],[x0+dw+1.2,-0.06,z1+1.2],[x0-1.2,-0.06,z1+1.2]], f: open ? C.doorOpenGlow : C.glowOn });
-    }
+    F(L, [[x0,y,z0],[x1,y,z0],[x1,y,z1],[x0,y,z1]], f, s, 1.0, { cls: cls });
+    for (k = 1; k < 4; k++) { var zz = z0 + (z1 - z0) * k / 4; F(L, [[x0,y,zz],[x1,y,zz]], 'none', s, 0.45); }
+    if ((open || lit) && GL) GL.push({ p: [[x0-1.2,y,z0],[x1+1.2,y,z0],[x1+1.2,y,z1+1.2],[x0-1.2,y,z1+1.2]], f: open ? C.doorOpenGlow : C.glowOn });
   }
 
-  // ---------- BUILD: exterior shell + roof ----------
-  // A roof slope drawn as fill strips (so a protruding dormer in front sorts correctly
-  // per-strip instead of being swallowed by one big quad) plus a single crisp outline.
-  function roofPlane(L, xL, xR, yE, zE, yR, zR, fill, stroke, sw) {
-    var N = 12, i, xa, xb;
-    for (i = 0; i < N; i++) {
-      xa = xL + (xR - xL) * i / N; xb = xL + (xR - xL) * (i + 1) / N;
-      F(L, [[xa,yE,zE],[xb,yE,zE],[xb,yR,zR],[xa,yR,zR]], fill, 'none', 0);
-    }
-    F(L, [[xL,yE,zE],[xR,yE,zE],[xR,yR,zR],[xL,yR,zR]], 'none', stroke, sw);
+  function buildShell(L) {
+    // ---- full-width enclosed porch (the main entrance side) ----
+    F(L, [[0,0,0],[W,0,0],[W,0,PWALL],[0,0,PWALL]], C.wallF, C.wallS, 0.85);
+    F(L, [[0,0,0],[0,PD,0],[0,PD,PWALL+2.5],[0,0,PWALL]], C.wallF, C.wallS, 0.8);
+    F(L, [[W,0,0],[W,PD,0],[W,PD,PWALL+2.5],[W,0,PWALL]], C.wallDk, C.wallSdk, 0.8);
+    F(L, [[-0.8,-1.2,PWALL-0.3],[W+0.8,-1.2,PWALL-0.3],[W+0.8,PD,PWALL+2.5],[-0.8,PD,PWALL+2.5]], C.roofF, C.roofS, 0.85);
+    var sx0 = W / 2 - 3.2, sx1 = W / 2 + 3.2;                          // stoop / steps
+    F(L, [[sx0,-4,1],[sx1,-4,1],[sx1,0,1],[sx0,0,1]], C.wallF, C.wallS, 0.7);
+    F(L, [[sx0,-4,0],[sx1,-4,0],[sx1,-4,1],[sx0,-4,1]], C.wallF, C.wallS, 0.7);
+    // ---- main two-story body ----
+    wallX(L, 0, PD, YB, 0, WALL, C.wallF, C.wallS, 0.85);
+    wallX(L, W, PD, YB, 0, WALL, C.wallDk, C.wallSdk, 0.8);
+    gableY(L, PD, 0, W, WALL, RIDGE, C.gableF, C.gableS, 0.85);
+    gableY(L, YB, 0, W, WALL, RIDGE, C.gableF, C.gableS, 0.7);
+    gableRoof(L, 0, W, PD, YB, WALL, RIDGE, C.roofF, C.roofS, C.roofDk, C.roofSdk);
+    F(L, [[0,YB,0],[0,D,0],[0,D,BWALL],[0,YB,BRISE]], C.wallF, C.wallS, 0.8);
+    F(L, [[W,YB,0],[W,D,0],[W,D,BWALL],[W,YB,BRISE]], C.wallDk, C.wallSdk, 0.8);
+    F(L, [[0,D,0],[W,D,0],[W,D,BWALL],[0,D,BWALL]], C.wallDk, C.wallSdk, 0.8);
+    F(L, [[-OVH,YB,BRISE],[W+OVH,YB,BRISE],[W+OVH,D+OVH,BWALL-0.5],[-OVH,D+OVH,BWALL-0.5]], C.roofDk, C.roofSdk, 0.8);
+    // ---- detached garage ----
+    wallX(L, GX0, GY0, GY1, 0, GWALL, C.wallF, C.wallS, 0.85);
+    wallX(L, GX1, GY0, GY1, 0, GWALL, C.wallDk, C.wallSdk, 0.8);
+    gableY(L, GY0, GX0, GX1, GWALL, GRIDGE, C.wallF, C.wallS, 0.85);
+    gableY(L, GY1, GX0, GX1, GWALL, GRIDGE, C.gableF, C.gableS, 0.7);
+    gableRoof(L, GX0, GX1, GY0, GY1, GWALL, GRIDGE, C.roofF, C.roofS, C.roofDk, C.roofSdk);
   }
 
-  function buildShell(L, GL) {
-    // garage walls
-    wallY(L, 0, XG0, XGH, 0, GWALL, C.wallF, C.wallS, 0.85);            // garage front
-    wallY(L, D, XG0, XGH, 0, GWALL, C.wallDk, C.wallSdk, 0.7);          // garage back
-    gableEnd(L, XG0, 0, D, GWALL, RY, GRIDGE, C.gableF, C.gableS, 0.8); // garage left gable
-    // house walls
-    wallY(L, 0, XGH, XHE, 0, WALL, C.wallF, C.wallS, 0.85);             // house front
-    wallY(L, D, XGH, XHE, 0, WALL, C.wallDk, C.wallSdk, 0.7);           // house back
-    gableEnd(L, XHE, 0, D, WALL, RY, RIDGE, C.gableF, C.gableS, 0.85);  // house right gable (chimney end)
-    gableEnd(L, XGH, 0, D, WALL, RY, RIDGE, C.gableF, C.gableSdk || C.gableS, 0.7); // house left gable (above garage)
-
-    // garage roof (ridge ∥ house, lower)
-    F(L, [[XG0-OVH,-OVH,GWALL],[XGH,-OVH,GWALL],[XGH,RY,GRIDGE],[XG0-OVH,RY,GRIDGE]], C.roofF, C.roofS, 0.85);  // front slope
-    F(L, [[XG0-OVH,D+OVH,GWALL],[XGH,D+OVH,GWALL],[XGH,RY,GRIDGE],[XG0-OVH,RY,GRIDGE]], C.roofDk, C.roofSdk, 0.7); // back slope
-
-    // main roof (strip-split so dormers in front sort correctly)
-    roofPlane(L, XGH - OVH, XHE + OVH, -OVH, WALL, RY, RIDGE, C.roofF, C.roofS, 0.9);   // front slope
-    roofPlane(L, XGH - OVH, XHE + OVH, D + OVH, WALL, RY, RIDGE, C.roofDk, C.roofSdk, 0.7); // back slope
+  function chimney(L) {
+    var cx = W / 2, ya = 21, yb = 24, hw = 1.5, z0 = RIDGE - 1.5, zt = RIDGE + 3.5;
+    var x0 = cx - hw, x1 = cx + hw;
+    F(L, [[x0,ya,z0],[x1,ya,z0],[x1,ya,zt],[x0,ya,zt]], C.chimF, C.chimS, 0.7);
+    F(L, [[x0,ya,z0],[x0,yb,z0],[x0,yb,zt],[x0,ya,zt]], C.chimF, C.chimS, 0.6);
+    F(L, [[x1,ya,z0],[x1,yb,z0],[x1,yb,zt],[x1,ya,zt]], 'rgba(8,19,29,0.97)', C.chimS, 0.6);
+    F(L, [[x0,yb,z0],[x1,yb,z0],[x1,yb,zt],[x0,yb,zt]], 'rgba(8,19,29,0.97)', C.dim, 0.5);
+    F(L, [[x0,ya,zt],[x1,ya,zt],[x1,yb,zt],[x0,yb,zt]], 'rgba(0,242,254,0.08)', C.chimS, 0.5);
   }
-
-  function chimney(L, side) {
-    if (side === 'none') return;
-    var ya = 9.6, yb = 13.2, zt, x0, x1;
-    if (side === 'left') { x0 = XG0; x1 = XG0 - 2.2; zt = GRIDGE + 4; }   // west gable (garage end)
-    else { x0 = XHE; x1 = XHE + 2.2; zt = RIDGE + 4; }                    // default: east gable
-    F(L, [[x1,ya,0],[x1,yb,0],[x1,yb,zt],[x1,ya,zt]], C.chimF, C.chimS, 0.7);      // outer
-    F(L, [[x0,ya,0],[x1,ya,0],[x1,ya,zt],[x0,ya,zt]], 'rgba(8,19,29,0.97)', C.chimS, 0.6); // front side
-    F(L, [[x0,yb,0],[x1,yb,0],[x1,yb,zt],[x0,yb,zt]], 'rgba(8,19,29,0.97)', C.dim, 0.5);    // back side
-    F(L, [[x0,ya,zt],[x1,ya,zt],[x1,yb,zt],[x0,yb,zt]], 'rgba(0,242,254,0.08)', C.chimS, 0.5); // cap
-  }
-
-  // ---------- interior rooms (labels/layout from JARVIS editor; sizes from the plan) ----------
-  // [x0, y0, w, d, label, occupancy-key]   (front y=0 .. rear y=24; garage 0..30, house 30..63)
-  var ROOMS = {
+  var ROOMS_M = {
     '1f': [
-      [0, 0, 30, 24, 'GARAGE', 'garage'],
-      [30, 0, 13, 11, 'DINING', 'dining room'],
-      [43, 0, 20, 11, 'LIVING ROOM', 'living room'],
-      [30, 13, 14, 11, 'KITCHEN', 'kitchen'],
-      [49, 13, 14, 11, 'GUEST RM', 'guest room'],
-      [44, 16.5, 5, 7.5, 'BATH', 'bath'],
-      [43, 11, 20, 2, 'HALL', 'downstairs hallway'],
-      [44, 3, 4, 8, 'STAIRS', 'stairs']
+      [0.16, 0, 7.29, 2.5, 'PORCH', ['porch']],
+      [0, 2.5, 7.45, 8.11, 'LIVING ROOM', ['living room']],
+      [0, 8.11, 3.23, 11.21, 'KITCHEN', ['kitchen']],
+      [3.23, 8.11, 7.45, 11.21, 'BATH', ['bathroom', 'bath', 'pooptown usa']],
+      [0, 11.21, 7.45, 13.57, 'BACK ROOM', ['back room', 'backroom']],
+      [0, 6.8, 1.31, 8.7, 'STAIRS', ['stairway', 'stairs']],
+      [-3.9, 19.3, 0.5, 24.9, 'GARAGE', ['garage']]
     ],
     '2f': [
-      [31, 2, 15, 20, "ELIANA'S", "eliana's room"],
-      [48, 2, 14, 20, 'MASTER', 'master bedroom'],
-      [44, 16, 7, 8, 'BATH', 'bath'],
-      [45, 11, 6, 5, 'U.HALL', 'upstairs hallway'],
-      [45.5, 7, 4, 4, 'STAIRS', 'stairs']
+      [0, 2.5, 7.45, 5.8, 'MASTER', ['master bed', 'master bedroom']],
+      [3.99, 5.8, 7.45, 9.5, 'EVIES RM', ['evies room', "evie's room", 'evie room']],
+      [0, 5.8, 1.31, 8.0, 'CLOSET', ['closet']],
+      [0, 8.11, 1.31, 9.5, 'STAIRS', ['stairs']],
+      [1.31, 8.11, 3.99, 9.5, 'HALL', ['hallway', 'upstairs hallway']],
+      [0, 9.5, 3.23, 11.21, 'GUEST RM', ['guest room']],
+      [3.23, 9.5, 7.45, 11.21, 'GUEST BATH', ['guest bath']]
     ],
-    'b': [
-      [30, 0, 33, 24, 'BASEMENT', 'basement']
-    ]
+    'b': [[0, 2.5, 7.45, 11.21, 'BASEMENT', ['basement']]]
   };
-  var BSMT_ITEMS = [[34, 4, 'SUMP'], [34, 9.5, 'DEHUM'], [58, 9.5, 'ENERGY'], [58, 18, 'WASHER'], [46, 12, 'STAIRS']];
-  var FLOOR_Z = { '1f': [0.4, 8.6], '2f': [9.0, 13.8], 'b': [-7, -0.6] };
+  var FLOOR_Z = { '1f': [0.4, 8.6], '2f': [9.0, 16.6], 'b': [-7, -0.6] };
 
   function roomBox(L, LBL, x0, y0, w, d, z0, z1, name, state) {
     var x1 = x0 + w, y1 = y0 + d, occ = state !== 'off';
-    var mm = state === 'mmwave';
-    // dom → mint; mmwave (active sensor) → punchy aqua-green, brighter than a
-    // bare area flag so live detection reads at a glance; plain occ → cyan
-    var ff = state === 'dom' ? 'rgba(0,245,160,0.15)' : mm ? 'rgba(30,255,180,0.22)' : occ ? 'rgba(0,242,254,0.13)' : 'rgba(0,242,254,0.035)';
-    var ss = state === 'dom' ? 'rgba(130,255,205,0.9)' : mm ? 'rgba(70,255,195,1)' : occ ? 'rgba(0,242,254,0.62)' : 'rgba(0,242,254,0.24)';
-    var sw = mm ? 1.3 : occ ? 1.0 : 0.6;
-    var wf = state === 'dom' ? 'rgba(0,245,160,0.06)' : mm ? 'rgba(20,255,170,0.1)' : occ ? 'rgba(0,242,254,0.05)' : 'rgba(0,242,254,0.018)';
-    F(L, [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], ff, ss, sw * 0.7);            // floor
+    var ff = state === 'dom' ? 'rgba(0,245,160,0.15)' : occ ? 'rgba(0,242,254,0.13)' : 'rgba(0,242,254,0.035)';
+    var ss = state === 'dom' ? 'rgba(130,255,205,0.9)' : occ ? 'rgba(0,242,254,0.62)' : 'rgba(0,242,254,0.24)';
+    var sw = occ ? 1.0 : 0.6;
+    var wf = state === 'dom' ? 'rgba(0,245,160,0.06)' : occ ? 'rgba(0,242,254,0.05)' : 'rgba(0,242,254,0.018)';
+    F(L, [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0]], ff, ss, sw * 0.7);
     F(L, [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], wf, ss, sw * 0.5);
     F(L, [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], wf, ss, sw * 0.5);
     F(L, [[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1]], wf, ss, sw * 0.5);
@@ -319,1019 +240,148 @@ const JARVIS3D = (function () {
     if (occ) LBL.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: z1 - 0.5, st: state, dot: true });
   }
 
-  // Extrude a room from its actual polygon (3b-1): floor = the polygon, one wall
-  // quad per edge. Same occupancy styling as roomBox.
-  function roomPrism(L, LBL, pts, z0, z1, name, state) {
-    var occ = state !== 'off', mm = state === 'mmwave';
-    var ff = state === 'dom' ? 'rgba(0,245,160,0.15)' : mm ? 'rgba(30,255,180,0.22)' : occ ? 'rgba(0,242,254,0.13)' : 'rgba(0,242,254,0.035)';
-    var ss = state === 'dom' ? 'rgba(130,255,205,0.9)' : mm ? 'rgba(70,255,195,1)' : occ ? 'rgba(0,242,254,0.62)' : 'rgba(0,242,254,0.24)';
-    var sw = mm ? 1.3 : occ ? 1.0 : 0.6;
-    var wf = state === 'dom' ? 'rgba(0,245,160,0.06)' : mm ? 'rgba(20,255,170,0.1)' : occ ? 'rgba(0,242,254,0.05)' : 'rgba(0,242,254,0.018)';
-    F(L, pts.map(function (p) { return [p[0], p[1], z0]; }), ff, ss, sw * 0.7);   // floor polygon
-    for (var i = 0; i < pts.length; i++) {                                        // walls: one quad per edge
-      var a = pts[i], b = pts[(i + 1) % pts.length];
-      F(L, [[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]], wf, ss, sw * 0.5);
-    }
-    var cx = 0, cy = 0, mnx = 1e9, mxx = -1e9;
-    pts.forEach(function (p) { cx += p[0]; cy += p[1]; mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); });
-    cx /= pts.length; cy /= pts.length;
-    LBL.push({ x: cx, y: cy, z: z0 + 0.2, t: name, st: state, big: (mxx - mnx) > 14 });
-    if (occ) LBL.push({ x: cx, y: cy, z: z1 - 0.5, st: state, dot: true });
+  function mkStOf(lit) {
+    return function (keys) {
+      var ks = [].concat(keys), i, s, any = false;
+      for (i = 0; i < ks.length; i++) {
+        s = lit[String(ks[i]).toLowerCase()];
+        if (s === 'dom') return 'dom';
+        if (s) any = true;
+      }
+      return any ? 'on' : 'off';
+    };
   }
 
-  // interior door on an x=const wall (shown on the floor-plan views)
-  function intDoorX(L, x, y0, y1, z0, z1, state) {
-    if (state === 'open') {
-      var w = y1 - y0, ang = 58 * Math.PI / 180;
-      var fy = y0 + w * Math.cos(ang), fx = x + w * Math.sin(ang);   // swing into the kitchen (+x)
-      F(L, [[x,y0,z0],[fx,fy,z0],[fx,fy,z1],[x,y0,z1]], C.doorOpen, C.doorOpenS, 0.8, { cls: 'door door-open' });
-    } else {
-      F(L, [[x,y0,z0],[x,y1,z0],[x,y1,z1],[x,y0,z1]], 'rgba(0,242,254,0.14)', C.doorS, 0.7, { cls: 'door' });
-    }
-  }
-  // interior door on a y=const wall (e.g. the basement door in the rear foundation wall)
-  function intDoorY(L, y, x0, x1, z0, z1, faceOut, hinge, state) {
-    var n = faceOut == null ? -0.06 : faceOut, yy = y + n;
-    if (state !== 'open') {
-      F(L, [[x0,yy,z0],[x1,yy,z0],[x1,yy,z1],[x0,yy,z1]], 'rgba(0,242,254,0.14)', C.doorS, 0.7, { cls: 'door' });
-      return;
-    }
-    var w = x1 - x0, ang = 58 * Math.PI / 180, dir = n >= 0 ? 1 : -1;
-    var dx = w * Math.cos(ang), dy = dir * w * Math.sin(ang);
-    var hx = hinge === 'right' ? x1 : x0, fx = hinge === 'right' ? x1 - dx : x0 + dx, fy = yy + dy;
-    F(L, [[hx,yy,z0],[fx,fy,z0],[fx,fy,z1],[hx,yy,z1]], C.doorOpen, C.doorOpenS, 0.8, { cls: 'door door-open' });
-  }
-
-  function buildRooms(floor, lit, doors, L, LBL) {
-    var stOf = function (n) { var s = lit[String(n).toLowerCase()]; return s === 'dom' ? 'dom' : s === 'mmwave' ? 'mmwave' : s ? 'on' : 'off'; };
-    var dOf = function (k) { return doors && doors[k] === 'open' ? 'open' : 'closed'; };
-    var z = FLOOR_Z[floor] || FLOOR_Z['1f'];
-    (ROOMS[floor] || []).forEach(function (r) { roomBox(L, LBL, r[0], r[1], r[2], r[3], z[0], z[1], r[4], stOf(r[5])); });
-    if (floor === '1f') intDoorX(L, XGH, 19.5, 22.5, z[0], z[0] + 6.5, dOf('kitchen_garage')); // kitchen ↔ garage
-    if (floor === 'b') {
-      intDoorY(L, D, 33.5, 38.5, z[0] + 0.3, z[1] - 0.1, -0.06, 'left', dOf('basement'));      // basement door (foot of the cellar stairs, inline w/ the bulkhead above)
-      BSMT_ITEMS.forEach(function (it) { LBL.push({ x: it[0], y: it[1], z: z[1] - 0.3, t: it[2], st: 'off', small: true }); });
-    }
+  function buildRooms(floor, lit, L, LBL) {
+    var stOf = mkStOf(lit), z = FLOOR_Z[floor] || FLOOR_Z['1f'];
+    (ROOMS_M[floor] || []).forEach(function (r) {
+      roomBox(L, LBL, r[0] * M, r[1] * M, (r[2] - r[0]) * M, (r[3] - r[1]) * M, z[0], z[1], r[4], stOf(r[5]));
+    });
   }
 
   function buildContext(L, floor) {
     var fe = 'rgba(0,242,254,0.13)';
-    F(L, [[XG0,0,0],[XHE,0,0],[XHE,D,0],[XG0,D,0]], 'none', fe, 0.5);   // footprint
-    F(L, [[XGH,0,0],[XGH,D,0]], 'none', fe, 0.4);                       // garage/house split
+    F(L, [[0,0,0],[W,0,0],[W,D,0],[0,D,0]], 'none', fe, 0.5);
+    F(L, [[0,PD,0],[W,PD,0]], 'none', fe, 0.4);
+    F(L, [[GX0,GY0,0],[GX1,GY0,0],[GX1,GY1,0],[GX0,GY1,0]], 'none', fe, 0.5);
     if (floor === '2f') {
-      var rw = 'rgba(0,242,254,0.10)';
-      F(L, [[XGH,-OVH,WALL],[XHE,-OVH,WALL],[XHE,RY,RIDGE],[XGH,RY,RIDGE]], 'none', rw, 0.4);
-      F(L, [[XGH,D+OVH,WALL],[XHE,D+OVH,WALL],[XHE,RY,RIDGE],[XGH,RY,RIDGE]], 'none', rw, 0.4);
-      F(L, [[XGH,RY,RIDGE],[XHE,RY,RIDGE]], 'none', 'rgba(0,242,254,0.16)', 0.5);
+      var rw = 'rgba(0,242,254,0.10)', xm = W / 2;
+      F(L, [[0,PD,WALL],[xm,PD,RIDGE],[W,PD,WALL]], 'none', rw, 0.4);
+      F(L, [[xm,PD,RIDGE],[xm,YB,RIDGE]], 'none', 'rgba(0,242,254,0.16)', 0.5);
     }
   }
 
-  // ---------- data-driven build: geometry from the editor's rooms (feet) (v7.94.0) ----------
-  var DEFAULT_CENTER = [(XG0 + XHE) / 2, RY, WALL * 0.5];
-  function _planZ(fk) { var A = { bsmt: 'b', basement: 'b' }; return FLOOR_Z[fk] || FLOOR_Z[A[fk]] || FLOOR_Z['1f']; }
-  function _planFloorKey(plan, floor) { if (plan[floor]) return floor; var A = { b: 'bsmt', bsmt: 'b' }; return plan[A[floor]] ? A[floor] : floor; }
-  function extWalls(L, x0, y0, x1, y1, z0, z1) {
-    F(L, [[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1]], C.wallF,  C.wallS,   0.7); // front  (y=y0)
-    F(L, [[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]], C.wallDk, C.wallSdk, 0.7); // back   (y=y1)
-    F(L, [[x0,y0,z0],[x0,y1,z0],[x0,y1,z1],[x0,y0,z1]], C.wallDk, C.wallSdk, 0.7); // left   (x=x0)
-    F(L, [[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]], C.wallF,  C.wallS,   0.7); // right  (x=x1)
-  }
-  function _roomCorners(r) {
-    if (r.points && r.points.length >= 3) return r.points;
-    var x = r.x || 0, y = r.y || 0, w = r.w || 0, d = r.d || 0;
-    return [[x, y], [x + w, y], [x + w, y + d], [x, y + d]];
-  }
-  function _ptInPoly(px, py, pts) {
-    var inside = false;
-    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
-    }
-    return inside;
-  }
-  // Exterior walls from the real outline (3b-2a): an edge is an outside wall unless the
-  // point just past it lands inside another enclosed room (i.e. it's a shared wall).
-  // Decompose an orthogonal footprint (axis-aligned room bboxes) into rectangular masses.
-  // One rectangle for a rectangular footprint; several for an L/T. (v7.94.0)
-  // x-intervals of an orthogonal room polygon at scanline y (bay-aware decomposition, v7.94.0).
-  function _polyScanX(pts, ym) {
-    var xs = [];
-    for (var i = 0; i < pts.length; i++) {
-      var a = pts[i], b = pts[(i + 1) % pts.length];
-      if ((a[1] <= ym && b[1] > ym) || (b[1] <= ym && a[1] > ym)) xs.push(a[0] + (ym - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
-    }
-    xs.sort(function (p, q) { return p - q; });
-    var ivs = [];
-    for (var k = 0; k + 1 < xs.length; k += 2) ivs.push([xs[k], xs[k + 1]]);
-    return ivs;
-  }
-  function _footprintMasses(rooms) {
-    var encl = (rooms || []).filter(function (r) { return r.type !== 'outdoor' && r.type !== 'stairs' && r.type !== 'door'; });
-    if (!encl.length) return [];
-    var ys = [];
-    encl.forEach(function (r) { _roomCorners(r).forEach(function (p) { ys.push(p[1]); }); });
-    ys = ys.sort(function (a, b) { return a - b; }).filter(function (v, i, a) { return i === 0 || Math.abs(v - a[i - 1]) > 0.01; });
-    var rects = [];
-    for (var i = 0; i < ys.length - 1; i++) {
-      var y0 = ys[i], y1 = ys[i + 1], ym = (y0 + y1) / 2, ivs = [];
-      encl.forEach(function (r) { _polyScanX(_roomCorners(r), ym).forEach(function (iv) { ivs.push(iv); }); });
-      ivs.sort(function (a, b) { return a[0] - b[0]; });
-      var merged = [];
-      // Bridge small gaps (<=2.5 ft): rooms drawn a few units apart are the same
-      // building sketched loosely — joining them yields ONE roof mass instead of
-      // a gable per room. Detached buildings sit far enough away to stay split.
-      ivs.forEach(function (iv) { var last = merged[merged.length - 1]; if (last && iv[0] <= last[1] + 2.5) last[1] = Math.max(last[1], iv[1]); else merged.push([iv[0], iv[1]]); });
-      merged.forEach(function (iv) { rects.push({ x0: iv[0], y0: y0, x1: iv[1], y1: y1 }); });
-    }
-    var changed = true;
-    while (changed) {
-      changed = false;
-      for (var a = 0; a < rects.length; a++) {
-        if (!rects[a]) continue;
-        for (var b = a + 1; b < rects.length; b++) {
-          if (!rects[b]) continue;
-          var A = rects[a], B = rects[b];
-          if (Math.abs(A.x0 - B.x0) < 0.01 && Math.abs(A.x1 - B.x1) < 0.01 && (Math.abs(A.y1 - B.y0) < 2.5 || Math.abs(B.y1 - A.y0) < 2.5)) {
-            A.y0 = Math.min(A.y0, B.y0); A.y1 = Math.max(A.y1, B.y1); rects[b] = null; changed = true;
-          }
-        }
-      }
-      rects = rects.filter(Boolean);
-    }
-    return rects;
-  }
-  function extWallsPoly(L, rooms, z0, z1) {
-    var encl = (rooms || []).filter(function (r) { return r.type !== 'outdoor' && r.type !== 'stairs' && r.type !== 'door'; });
-    var corners = [];
-    encl.forEach(function (r) { _roomCorners(r).forEach(function (c) { corners.push(c); }); });
-    function inAny(px, py, skip) { return encl.some(function (rr) { return rr !== skip && _ptInPoly(px, py, _roomCorners(rr)); }); }
-    var segs = [];
-    encl.forEach(function (r) {
-      var pts = _roomCorners(r), cx = 0, cy = 0;
-      pts.forEach(function (p) { cx += p[0]; cy += p[1]; }); cx /= pts.length; cy /= pts.length;
-      for (var i = 0; i < pts.length; i++) {
-        var a = pts[i], b = pts[(i + 1) % pts.length];
-        var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
-        if (L2 < 1e-6) continue;
-        var ts = [0, 1];
-        corners.forEach(function (c) {
-          var t = ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / L2;
-          if (t <= 0.001 || t >= 0.999) return;
-          if (Math.hypot(c[0] - (a[0] + dx * t), c[1] - (a[1] + dy * t)) < 0.05) ts.push(t);
-        });
-        ts.sort(function (p, q) { return p - q; });
-        var nx = -dy, ny = dx, len = Math.hypot(nx, ny) || 1; nx /= len; ny /= len;
-        var mmx = (a[0] + b[0]) / 2, mmy = (a[1] + b[1]) / 2;
-        if ((mmx + nx - cx) * (mmx + nx - cx) + (mmy + ny - cy) * (mmy + ny - cy) < (mmx - nx - cx) * (mmx - nx - cx) + (mmy - ny - cy) * (mmy - ny - cy)) { nx = -nx; ny = -ny; }
-        var front = ny < -0.3;
-        for (var k = 0; k < ts.length - 1; k++) {
-          var t0 = ts[k], t1 = ts[k + 1]; if (t1 - t0 < 0.001) continue;
-          var tm = (t0 + t1) / 2, smx = a[0] + dx * tm, smy = a[1] + dy * tm;
-          if (inAny(smx + nx * 1.5, smy + ny * 1.5, r)) continue;
-          segs.push({ a: [a[0] + dx * t0, a[1] + dy * t0], b: [a[0] + dx * t1, a[1] + dy * t1], front: front });
-        }
-      }
-    });
-    // Merge collinear + adjacent same-shade segments into continuous runs so each wall is
-    // ONE stroked quad, not one per room edge (that seam was the "break") (v7.94.0).
-    function nr(p, q) { return Math.abs(p[0] - q[0]) < 0.06 && Math.abs(p[1] - q[1]) < 0.06; }
-    function coll(a, b, c) { var LL = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return Math.abs(((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / LL) < 0.06; }
-    var used = new Array(segs.length).fill(false);
-    for (var s = 0; s < segs.length; s++) {
-      if (used[s]) continue;
-      used[s] = true;
-      var A = segs[s].a, B = segs[s].b, fr = segs[s].front, grew = true;
-      while (grew) {
-        grew = false;
-        for (var j = 0; j < segs.length; j++) {
-          if (used[j] || segs[j].front !== fr) continue;
-          var ta = segs[j].a, tb = segs[j].b;
-          if (!coll(A, B, ta) || !coll(A, B, tb)) continue;
-          if (nr(tb, A)) { A = ta; used[j] = true; grew = true; }
-          else if (nr(ta, A)) { A = tb; used[j] = true; grew = true; }
-          else if (nr(ta, B)) { B = tb; used[j] = true; grew = true; }
-          else if (nr(tb, B)) { B = ta; used[j] = true; grew = true; }
-        }
-      }
-      F(L, [[A[0], A[1], z0], [B[0], B[1], z0], [B[0], B[1], z1], [A[0], A[1], z1]], fr ? C.wallF : C.wallDk, fr ? C.wallS : C.wallSdk, 0.7);
-    }
-  }
-  // ----- generalized roofs over the derived footprint (v7.94.0) -----
-  function _oneFloorTop() { return FLOOR_Z['1f'][1]; }                                  // 1st-floor eave
-  function _roofRise(spanShort) { var p = SPEC.pitch != null ? SPEC.pitch : 1; return (spanShort / 2) * 0.9 * Math.max(p, 0.08); }
-
-  function gableRoofOver(L, GL, x0, y0, x1, y1, zE, minRise, pitchOv) {
-    var W = x1 - x0, Dd = y1 - y0, ov = OVH, alongX = W >= Dd, span = alongX ? Dd : W;
-    var p = pitchOv != null ? pitchOv : (SPEC.pitch != null ? SPEC.pitch : 1);
-    var rise = Math.max((span / 2) * 0.9 * Math.max(p, 0.08), minRise || 0), zR = zE + rise;
-    if (alongX) {
-      var yC = (y0 + y1) / 2;
-      roofPlane(L, x0 - ov, x1 + ov, y0 - ov, zE, yC, zR, C.roofF, C.roofS, 0.85);                       // front
-      F(L, [[x0-ov,y1+ov,zE],[x1+ov,y1+ov,zE],[x1+ov,yC,zR],[x0-ov,yC,zR]], C.roofDk, C.roofSdk, 0.7);   // back
-      gableEnd(L, x0, y0, y1, zE, yC, zR, C.gableF, C.gableS, 0.8);
-      gableEnd(L, x1, y0, y1, zE, yC, zR, C.gableF, C.gableS, 0.8);
-      return { axis: 'x', front: y0, back: y1, eave: zE, ridge: zR, mid: yC, a: x0, b: x1 };
-    }
-    var xC = (x0 + x1) / 2;
-    F(L, [[x0-ov,y0-ov,zE],[x0-ov,y1+ov,zE],[xC,y1+ov,zR],[xC,y0-ov,zR]], C.roofF, C.roofS, 0.85);
-    F(L, [[x1+ov,y0-ov,zE],[x1+ov,y1+ov,zE],[xC,y1+ov,zR],[xC,y0-ov,zR]], C.roofDk, C.roofSdk, 0.7);
-    F(L, [[x0,y0,zE],[x1,y0,zE],[xC,y0,zR]], C.gableF, C.gableS, 0.8);
-    F(L, [[x0,y1,zE],[x1,y1,zE],[xC,y1,zR]], C.gableF, C.gableS, 0.8);
-    return { axis: 'y', eave: zE, ridge: zR };
-  }
-
-  // ---------- gambrel (Dutch Colonial "barn") gable end: wall + steep lower + shallow upper ----------
-  function gambrelEnd(L, x, yA, yB, zWall, yKa, yKb, zK, yPk, zPk, f, s) {
-    F(L, [[x,yA,0],[x,yB,0],[x,yB,zWall],[x,yKb,zK],[x,yPk,zPk],[x,yKa,zK],[x,yA,zWall]], f, s, 0.8);
-  }
-  function gambrelEndY(L, y, xA, xB, zWall, xKa, xKb, zK, xPk, zPk, f, s) {
-    F(L, [[xA,y,0],[xB,y,0],[xB,y,zWall],[xKb,y,zK],[xPk,y,zPk],[xKa,y,zK],[xA,y,zWall]], f, s, 0.8);
-  }
-  // gambrel roof: two slopes per face (steep lower ~60deg, shallow upper). Knuckle at KH of the
-  // half-span in / KV of the rise up — 2nd-floor windows live in the steep lower slope, high off
-  // the wall. Returns a gable-compatible object plus knuckle data so dormers ride the lower slope.
-  function gambrelRoofOver(L, GL, x0, y0, x1, y1, zE, minRise, pitchOv) {
-    var W = x1 - x0, Dd = y1 - y0, ov = OVH, alongX = W >= Dd, span = alongX ? Dd : W;
-    var p = pitchOv != null ? pitchOv : (SPEC.pitch != null ? SPEC.pitch : 1);
-    var rise = Math.max((span / 2) * 0.9 * Math.max(p, 0.08), minRise || 0), zR = zE + rise;
-    var KH = 0.42, KV = 0.64, zK = zE + rise * KV;
-    if (alongX) {
-      var yC = (y0 + y1) / 2, yKa = y0 + (yC - y0) * KH, yKb = y1 - (y1 - yC) * KH;
-      roofPlane(L, x0 - ov, x1 + ov, y0 - ov, zE, yKa, zK, C.roofF, C.roofS, 0.85);                 // front lower (steep)
-      roofPlane(L, x0 - ov, x1 + ov, yKa, zK, yC, zR, C.roofF, C.roofS, 0.85);                       // front upper (shallow)
-      F(L, [[x0-ov,y1+ov,zE],[x1+ov,y1+ov,zE],[x1+ov,yKb,zK],[x0-ov,yKb,zK]], C.roofDk, C.roofSdk, 0.7);   // back lower
-      F(L, [[x0-ov,yKb,zK],[x1+ov,yKb,zK],[x1+ov,yC,zR],[x0-ov,yC,zR]], C.roofDk, C.roofSdk, 0.7);          // back upper
-      gambrelEnd(L, x0, y0, y1, zE, yKa, yKb, zK, yC, zR, C.gableF, C.gableS);
-      gambrelEnd(L, x1, y0, y1, zE, yKa, yKb, zK, yC, zR, C.gableF, C.gableS);
-      return { axis: 'x', front: y0, back: y1, eave: zE, ridge: zR, mid: yC, a: x0, b: x1, knuckleZ: zK, knuckleFront: yKa, knuckleBack: yKb };
-    }
-    var xC = (x0 + x1) / 2, xKa = x0 + (xC - x0) * KH, xKb = x1 - (x1 - xC) * KH;
-    F(L, [[x0-ov,y0-ov,zE],[x0-ov,y1+ov,zE],[xKa,y1+ov,zK],[xKa,y0-ov,zK]], C.roofF, C.roofS, 0.85);       // left lower
-    F(L, [[xKa,y0-ov,zK],[xKa,y1+ov,zK],[xC,y1+ov,zR],[xC,y0-ov,zR]], C.roofF, C.roofS, 0.85);             // left upper
-    F(L, [[x1+ov,y0-ov,zE],[x1+ov,y1+ov,zE],[xKb,y1+ov,zK],[xKb,y0-ov,zK]], C.roofDk, C.roofSdk, 0.7);     // right lower
-    F(L, [[xKb,y0-ov,zK],[xKb,y1+ov,zK],[xC,y1+ov,zR],[xC,y0-ov,zR]], C.roofDk, C.roofSdk, 0.7);           // right upper
-    gambrelEndY(L, y0, x0, x1, zE, xKa, xKb, zK, xC, zR, C.gableF, C.gableS);
-    gambrelEndY(L, y1, x0, x1, zE, xKa, xKb, zK, xC, zR, C.gableF, C.gableS);
-    return { axis: 'y', eave: zE, ridge: zR };
-  }
-
-  function hipRoofOver(L, GL, x0, y0, x1, y1, zE, minRise) {
-    var W = x1 - x0, Dd = y1 - y0, ov = OVH, span = Math.min(W, Dd);
-    var rise = Math.max(_roofRise(span), minRise || 0), zR = zE + rise, inset = span / 2;
-    if (Dd > W) {   // deeper than wide → ridge runs along y, not a pyramid
-      var xC = (x0 + x1) / 2, a = y0 + inset, b = y1 - inset;
-      if (b < a) { a = b = (y0 + y1) / 2; }
-      F(L, [[x0-ov,y0-ov,zE],[x0-ov,y1+ov,zE],[xC,b,zR],[xC,a,zR]], C.roofF, C.roofS, 0.85);   // left
-      F(L, [[x1+ov,y0-ov,zE],[x1+ov,y1+ov,zE],[xC,b,zR],[xC,a,zR]], C.roofDk, C.roofSdk, 0.7); // right
-      F(L, [[x0-ov,y0-ov,zE],[x1+ov,y0-ov,zE],[xC,a,zR]], C.roofF, C.roofS, 0.8);              // front hip
-      F(L, [[x0-ov,y1+ov,zE],[x1+ov,y1+ov,zE],[xC,b,zR]], C.roofDk, C.roofSdk, 0.7);           // back hip
-      return { axis: 'y', front: y0, eave: zE, ridge: zR, mid: xC, a: x0, b: x1 };
-    }
-    var yC = (y0 + y1) / 2;
-    var a = x0 + inset, b = x1 - inset; if (b < a) { a = b = (x0 + x1) / 2; }
-    F(L, [[x0-ov,y0-ov,zE],[x1+ov,y0-ov,zE],[b,yC,zR],[a,yC,zR]], C.roofF, C.roofS, 0.85);   // front
-    F(L, [[x0-ov,y1+ov,zE],[x1+ov,y1+ov,zE],[b,yC,zR],[a,yC,zR]], C.roofDk, C.roofSdk, 0.7); // back
-    F(L, [[x0-ov,y0-ov,zE],[x0-ov,y1+ov,zE],[a,yC,zR]], C.roofF, C.roofS, 0.8);              // left hip
-    F(L, [[x1+ov,y0-ov,zE],[x1+ov,y1+ov,zE],[b,yC,zR]], C.roofDk, C.roofSdk, 0.7);           // right hip
-    return { axis: 'x', front: y0, eave: zE, ridge: zR, mid: yC, a: a, b: b };
-  }
-
-  function flatRoofOver(L, GL, x0, y0, x1, y1, zTop) {
-    var ov = OVH * 0.5;
-    F(L, [[x0-ov,y0-ov,zTop],[x1+ov,y0-ov,zTop],[x1+ov,y1+ov,zTop],[x0-ov,y1+ov,zTop]], C.roofF, C.roofS, 0.85);
-    extWalls(L, x0 - ov, y0 - ov, x1 + ov, y1 + ov, zTop, zTop + 1.0);   // parapet
-    return { axis: 'flat', eave: zTop, ridge: zTop + 1.0 };
-  }
-
-  function dormersOn(L, GL, roof, count, wSt, rear, positions, states) {
-    wSt = wSt || 'off';
-    var nD = positions && positions.length ? positions.length : count;
-    if (!nD || nD < 1 || !roof || roof.axis !== 'x') return;
-    var a = roof.a, b = roof.b, eave = roof.eave, ridge = roof.ridge, mid = roof.mid;
-    if (roof.knuckleZ != null) { ridge = roof.knuckleZ; mid = rear ? roof.knuckleBack : roof.knuckleFront; }  // gambrel: dormers ride the steep lower slope
-    var edge = rear ? (roof.back != null ? roof.back : (2 * mid - roof.front)) : roof.front;
-    var sgn = rear ? -1 : 1;
-    var slope = (mid - edge) !== 0 ? (ridge - eave) / Math.abs(mid - edge) : 0;
-    var dw = 5, proj = 5.5, i;
-    for (i = 0; i < nD; i++) {
-      var frac = positions && positions.length ? positions[i] : (i + 1) / (nD + 1);
-      var cx = a + (b - a) * frac;
-      var yFace = edge + sgn * 1.4, yBack = edge + sgn * proj;
-      var zBack = eave + Math.abs(yBack - edge) * slope;
-      var zSill = eave + 0.9, zHead = zSill + 3.4, zPk = zHead + 1.5, out = sgn * -0.06;
-      F(L, [[cx-dw/2,yFace,zSill],[cx+dw/2,yFace,zSill],[cx+dw/2,yFace,zHead],[cx-dw/2,yFace,zHead]], 'rgba(14,30,44,0.97)', C.wallS, 0.7);
-      F(L, [[cx-dw/2,yFace,zHead],[cx+dw/2,yFace,zHead],[cx,yFace,zPk]], 'rgba(14,30,44,0.97)', C.wallS, 0.7);
-      F(L, [[cx-dw/2,yFace,zSill],[cx-dw/2,yFace,zHead],[cx-dw/2,yBack,zBack]], 'rgba(9,22,34,0.94)', C.roofSdk, 0.55);   // cheek L
-      F(L, [[cx+dw/2,yFace,zSill],[cx+dw/2,yFace,zHead],[cx+dw/2,yBack,zBack]], 'rgba(9,22,34,0.94)', C.roofSdk, 0.55);   // cheek R
-      F(L, [[cx-dw/2,yFace,zHead],[cx,yFace,zPk],[cx,yBack,zBack],[cx-dw/2,yBack,zBack]], C.roofF, C.roofS, 0.6);         // gable slope L
-      F(L, [[cx+dw/2,yFace,zHead],[cx,yFace,zPk],[cx,yBack,zBack],[cx+dw/2,yBack,zBack]], C.roofF, C.roofS, 0.6);         // gable slope R
-      var _dst = (states && states[i] != null) ? states[i] : wSt;
-      winY(L, GL, yFace, cx - 1.7, cx + 1.7, zSill + 0.3, zHead - 0.3, _dst, true, out);
-    }
-  }
-
-  function garageDoorsOn(L, GL, x0, x1, yF, state, baysState) {
-    var bays = SPEC.garageBays > 0 ? SPEC.garageBays : 3, gap = 1.8;
-    var W = x1 - x0, dw = (W - gap * (bays + 1)) / bays, z0 = 0.4, z1 = 7.2, n = -0.06, i, gx, k;
-    if (dw <= 1) { gap = 0.6; dw = (W - gap * (bays + 1)) / bays; }
-    if (dw <= 0) return;
-    var litD = state === 'on' || state === 'dom';
-    var f = litD ? C.doorOn : C.doorOff, s = litD ? C.glassOn : C.doorS;
-    for (i = 0; i < bays; i++) {
-      gx = x0 + gap + i * (dw + gap);
-      var bayOpen = baysState && baysState[i] && baysState[i].open;
-      if (bayOpen) {
-        // door rolled up: amber opening + a raised panel at the top
-        F(L, [[gx,yF+n-0.35,z0],[gx+dw,yF+n-0.35,z0],[gx+dw,yF+n-0.35,z1-1.4],[gx,yF+n-0.35,z1-1.4]], 'rgba(255,170,40,0.12)', C.doorOpenS, 0.6, { cls: 'door-open' });
-        F(L, [[gx,yF+n,z1-1.4],[gx+dw,yF+n,z1-1.4],[gx+dw,yF+n,z1],[gx,yF+n,z1]], C.doorOpen, C.doorOpenS, 1.0, { cls: 'gdoor door-open' });
-        if (GL) GL.push({ p: [[gx-1.2,yF+n,z0],[gx+dw+1.2,yF+n,z0],[gx+dw+1.2,yF+n,z1+1.2],[gx-1.2,yF+n,z1+1.2]], f: C.doorOpenGlow });
-      } else {
-        F(L, [[gx,yF+n,z0],[gx+dw,yF+n,z0],[gx+dw,yF+n,z1],[gx,yF+n,z1]], f, s, 1.0, { cls: 'gdoor' });
-        for (k = 1; k < 4; k++) { var zz = z0 + (z1 - z0) * k / 4; F(L, [[gx,yF+n,zz],[gx+dw,yF+n,zz]], 'none', s, 0.45); }
-        if (litD && GL) GL.push({ p: [[gx-1.2,yF+n,z0],[gx+dw+1.2,yF+n,z0],[gx+dw+1.2,yF+n,z1+1.2],[gx-1.2,yF+n,z1+1.2]], f: C.glowOn });
-      }
-    }
-  }
-
-  function chimneyAt(L, xEdge, yc, zTop, outward) {
-    var ya = yc - 1.8, yb = yc + 1.8, x0 = xEdge, x1 = xEdge + outward * 2.2;
-    F(L, [[x1,ya,0],[x1,yb,0],[x1,yb,zTop],[x1,ya,zTop]], C.chimF, C.chimS, 0.7);
-    F(L, [[x0,ya,0],[x1,ya,0],[x1,ya,zTop],[x0,ya,zTop]], 'rgba(8,19,29,0.97)', C.chimS, 0.6);
-    F(L, [[x0,yb,0],[x1,yb,0],[x1,yb,zTop],[x0,yb,zTop]], 'rgba(8,19,29,0.97)', C.dim, 0.5);
-    F(L, [[x0,ya,zTop],[x1,ya,zTop],[x1,yb,zTop],[x0,yb,zTop]], 'rgba(0,242,254,0.08)', C.chimS, 0.5);
-  }
-  // #324: a free-standing chimney stack that rises through the roof at an
-  // interior (x,y) — a European central chimney, vs chimneyAt's edge stack.
-  function chimneyStack(L, cx, cy, zBase, zTop) {
-    var r = 1.3, xa = cx - r, xb = cx + r, ya = cy - r, yb = cy + r;
-    F(L, [[xb,ya,zBase],[xb,yb,zBase],[xb,yb,zTop],[xb,ya,zTop]], C.chimF, C.chimS, 0.7);               // east
-    F(L, [[xa,ya,zBase],[xa,yb,zBase],[xa,yb,zTop],[xa,ya,zTop]], 'rgba(8,19,29,0.97)', C.dim, 0.5);    // west
-    F(L, [[xa,ya,zBase],[xb,ya,zBase],[xb,ya,zTop],[xa,ya,zTop]], 'rgba(8,19,29,0.97)', C.chimS, 0.6);  // front
-    F(L, [[xa,yb,zBase],[xb,yb,zBase],[xb,yb,zTop],[xa,yb,zTop]], 'rgba(8,19,29,0.97)', C.dim, 0.5);    // back
-    F(L, [[xa,ya,zTop],[xb,ya,zTop],[xb,yb,zTop],[xa,yb,zTop]], 'rgba(0,242,254,0.08)', C.chimS, 0.5);  // cap
-  }
-
-  // A Bilco-style bulkhead cellar door: a sloped wedge against the wall, high at
-  // the house and low at the outer edge, split into two door panels (v7.94.0).
-  function bulkheadDoor(L, GL, wall, cx, cy, w, open) {
-    var depth = Math.max(w, 5.5), zHigh = 3.2, zLow = 0.2;   // ~28\u00b0 slope, low enough to clear windows
-    var f = open ? C.doorOpen : C.doorOff, s = open ? C.doorOpenS : C.doorS, cls = open ? 'cellar-door door-open' : 'cellar-door';
-    var dk = 'rgba(9,22,34,0.94)';
-    if (wall === 'front' || wall === 'back') {
-      var sgn = wall === 'front' ? -1 : 1, yw = cy, yo = cy + sgn * depth;
-      F(L, [[cx-w/2,yw,zHigh],[cx,yw,zHigh],[cx,yo,zLow],[cx-w/2,yo,zLow]], f, s, 0.9, { cls: cls });      // left panel
-      F(L, [[cx,yw,zHigh],[cx+w/2,yw,zHigh],[cx+w/2,yo,zLow],[cx,yo,zLow]], f, s, 0.9, { cls: cls });      // right panel
-      F(L, [[cx-w/2,yw,0],[cx-w/2,yw,zHigh],[cx-w/2,yo,zLow],[cx-w/2,yo,0]], dk, s, 0.6);                  // left side
-      F(L, [[cx+w/2,yw,0],[cx+w/2,yw,zHigh],[cx+w/2,yo,zLow],[cx+w/2,yo,0]], dk, s, 0.6);                  // right side
-      F(L, [[cx-w/2,yo,0],[cx+w/2,yo,0],[cx+w/2,yo,zLow],[cx-w/2,yo,zLow]], dk, s, 0.6);                   // outer end
-    } else {
-      var sgnx = wall === 'left' ? -1 : 1, xw = cx, xo = cx + sgnx * depth;
-      F(L, [[xw,cy-w/2,zHigh],[xw,cy,zHigh],[xo,cy,zLow],[xo,cy-w/2,zLow]], f, s, 0.9, { cls: cls });
-      F(L, [[xw,cy,zHigh],[xw,cy+w/2,zHigh],[xo,cy+w/2,zLow],[xo,cy,zLow]], f, s, 0.9, { cls: cls });
-      F(L, [[xw,cy-w/2,0],[xw,cy-w/2,zHigh],[xo,cy-w/2,zLow],[xo,cy-w/2,0]], dk, s, 0.6);
-      F(L, [[xw,cy+w/2,0],[xw,cy+w/2,zHigh],[xo,cy+w/2,zLow],[xo,cy+w/2,0]], dk, s, 0.6);
-      F(L, [[xo,cy-w/2,0],[xo,cy+w/2,0],[xo,cy+w/2,zLow],[xo,cy-w/2,zLow]], dk, s, 0.6);
-    }
-    if (open && GL) GL.push({ p: [[cx-w/2,cy,zHigh],[cx+w/2,cy,zHigh],[cx+w/2,cy,zHigh+1.5],[cx-w/2,cy,zHigh+1.5]], f: C.doorOpenGlow });
-  }
-
-  // A door on a footprint wall, open (swung) or closed, for placed exterior/cellar doors (v7.94.0).
-  // A cased opening (open doorway / pass-through): a doorway frame with no leaf —
-  // you see straight through it. Always open; marks a visual + flow connection
-  // between the two rooms the wall separates (v7.94.0).
-  function casedOnWall(L, GL, wall, cx, cy, w, z0, z1) {
-    var horiz = (wall === 'front' || wall === 'back');
-    var f = 'rgba(70,120,150,0.12)', s = 'rgba(120,185,215,0.8)';
-    if (horiz) {
-      var yy = cy + (wall === 'front' ? -0.06 : 0.06);
-      F(L, [[cx-w/2,yy,z0],[cx+w/2,yy,z0],[cx+w/2,yy,z1],[cx-w/2,yy,z1]], f, s, 0.7, { cls: 'cased' });
-    } else {
-      var xx = cx + (wall === 'left' ? -0.06 : 0.06);
-      F(L, [[xx,cy-w/2,z0],[xx,cy+w/2,z0],[xx,cy+w/2,z1],[xx,cy-w/2,z1]], f, s, 0.7, { cls: 'cased' });
-    }
-  }
-  function doorOnWall(L, GL, wall, cx, cy, w, z0, z1, open) {
-    var horiz = (wall === 'front' || wall === 'back');
-    var f = open ? C.doorOpen : C.doorOff, s = open ? C.doorOpenS : C.doorS, cls = open ? 'door door-open' : 'door';
-    var ang = 55 * Math.PI / 180;
-    if (horiz) {
-      var n = wall === 'front' ? -0.06 : 0.06, yy = cy + n;
-      if (!open) { F(L, [[cx-w/2,yy,z0],[cx+w/2,yy,z0],[cx+w/2,yy,z1],[cx-w/2,yy,z1]], f, s, 0.9, { cls: cls }); }
-      else {
-        var dir = wall === 'front' ? -1 : 1, dx = w * Math.cos(ang), dy = dir * w * Math.sin(ang);
-        F(L, [[cx-w/2,yy,z0],[cx-w/2+dx,yy+dy,z0],[cx-w/2+dx,yy+dy,z1],[cx-w/2,yy,z1]], f, s, 0.9, { cls: cls });
-        if (GL) GL.push({ p: [[cx-w/2-1,yy,z0],[cx+w/2+1,yy,z0],[cx+w/2+1,yy+dy,z1+1],[cx-w/2-1,yy+dy,z1+1]], f: C.doorOpenGlow });
-      }
-    } else {
-      var nx = wall === 'left' ? -0.06 : 0.06, xx = cx + nx;
-      if (!open) { F(L, [[xx,cy-w/2,z0],[xx,cy+w/2,z0],[xx,cy+w/2,z1],[xx,cy-w/2,z1]], f, s, 0.9, { cls: cls }); }
-      else {
-        var dir2 = wall === 'left' ? -1 : 1, dx2 = dir2 * w * Math.sin(ang), dy2 = w * Math.cos(ang);
-        F(L, [[xx,cy-w/2,z0],[xx+dx2,cy-w/2+dy2,z0],[xx+dx2,cy-w/2+dy2,z1],[xx,cy-w/2,z1]], f, s, 0.9, { cls: cls });
-        if (GL) GL.push({ p: [[xx,cy-w/2-1,z0],[xx+dx2,cy+w/2+1,z0],[xx+dx2,cy+w/2+1,z1+1],[xx,cy-w/2-1,z1+1]], f: C.doorOpenGlow });
-      }
-    }
-  }
-
-  // Clean exterior shell for the whole-house view — presence shows as lit
-  // windows, exactly like the original approved model, but built from the
-  // editor's footprint + rooms + home type (v7.94.0).
-  function buildExteriorFromPlan(opts, plan, minx, miny, maxx, maxy, ztop) {
-    var lit = opts.lit || {}, L = [], GL = [], LBL = [];
-    var wOf = function (n) { var s = lit[String(n).toLowerCase()]; return s === 'dom' ? 'dom' : s ? 'on' : 'off'; };
-    var stories = SPEC.stories != null ? SPEC.stories : 1.5;
-    var has2f = !!(plan['2f'] && plan['2f'].length);
-    var rt = SPEC.roof || 'gable';
-    var eave = (rt !== 'flat' && stories < 2 && has2f) ? _oneFloorTop() : ztop;
-    var minRise = (rt !== 'flat' && stories < 2 && has2f) ? (ztop - eave) + 2.5 : 0;
-
-    if ((plan['1f'] || []).length) extWallsPoly(L, plan['1f'], 0, eave);
-    else extWalls(L, minx, miny, maxx, maxy, 0, eave);
-
-    var TOL = 1.5, EDGE = 3, z0 = 3, z1 = 7, garageRoom = null;
-    (plan['1f'] || []).forEach(function (r) { if (String(r.name).toLowerCase().indexOf('garage') >= 0 && !garageRoom) garageRoom = r; });
-
-    // Returns true when (cx,cy) is inside room r or within 1 unit of its boundary.
-    // Uses bbox fast-path; for polygon rooms adds a pip + edge-proximity check so
-    // the notch of an L-shaped room is not falsely matched.
-    var _inRoom = function (r, cx, cy) {
-      if (!(cx >= r.x - 1 && cx <= r.x + r.w + 1 && cy >= r.y - 1 && cy <= r.y + r.d + 1)) return false;
-      if (!r.points || r.points.length < 3) return true;
-      var pts = r.points, inside = false;
-      for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-        var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
-        if (((yi > cy) !== (yj > cy)) && (cx < (xj - xi) * (cy - yi) / (yj - yi) + xi)) inside = !inside;
-        var dx = xj - xi, dy = yj - yi, L2 = dx * dx + dy * dy;
-        if (L2 > 0) { var t = Math.max(0, Math.min(1, ((cx - xi) * dx + (cy - yi) * dy) / L2)); var ex = xi + t * dx - cx, ey = yi + t * dy - cy; if (ex * ex + ey * ey <= 1) return true; }
-      }
-      return inside;
-    };
-    var winOcc = function (cx, cy) {
-      var best = 'off';
-      (plan['1f'] || []).forEach(function (r) {
-        if (_inRoom(r, cx, cy)) { var s = wOf(r.name); if (s === 'dom') best = 'dom'; else if (s === 'on' && best !== 'dom') best = 'on'; }
-      });
-      return best;
-    };
-    var winOcc2f = function (cx, cy) {
-      var best = 'off';
-      (plan['2f'] || []).forEach(function (r) {
-        if (_inRoom(r, cx, cy)) { var s = wOf(r.name); if (s === 'dom') best = 'dom'; else if (s === 'on' && best !== 'dom') best = 'on'; }
-      });
-      return best;
-    };
-    var wallXY = function (wall, p) {
-      if (wall === 'front') return [minx + p * (maxx - minx), miny];
-      if (wall === 'back') return [minx + p * (maxx - minx), maxy];
-      if (wall === 'left') return [minx, miny + p * (maxy - miny)];
-      return [maxx, miny + p * (maxy - miny)];
-    };
-    var placed = ((opts.elements && opts.elements['1f']) || []).filter(function (e) { return e.type === 'window' || (e.type === 'door' && e.kind !== 'interior' && e.kind !== 'cased'); });
-
-    if (placed.length) {
-      // user-placed exterior openings — windows lit by the room they front, doors open/closed from their sensor
-      placed.forEach(function (e) {
-        var p = e.pos != null ? e.pos : 0.5, w = e.w || 4, horiz = (e.wall === 'front' || e.wall === 'back');
-        var xy = (e.x != null) ? [e.x, e.y] : wallXY(e.wall, p), cx = xy[0], cy = xy[1];
-        if (e.type === 'window') {
-          var st = winOcc(cx, cy);
-          if (horiz) winY(L, GL, cy, cx - w / 2, cx + w / 2, z0, z1, st, true, e.wall === 'front' ? -0.06 : 0.06);
-          else winX(L, GL, cx, cy - w / 2, cy + w / 2, z0, z1, st, true, e.wall === 'left' ? -0.06 : 0.06);
-        } else if (e.kind === 'cellar') {
-          bulkheadDoor(L, GL, e.wall, cx, cy, Math.max(w, 5), e.open);
-        } else {
-          doorOnWall(L, GL, e.wall, cx, cy, Math.max(w, 3), 0.4, 6.8, e.open);
-        }
-      });
-    } else {
-      // auto: a window on each room's exterior-facing wall (fallback when nothing placed)
-      (plan['1f'] || []).forEach(function (r) {
-        if (String(r.name).toLowerCase().indexOf('garage') >= 0) return;
-        if (r.type && r.type !== 'room' && r.type !== 'bath') return;
-        var x0r = r.x, x1r = r.x + r.w, y0r = r.y, y1r = r.y + r.d, st = wOf(r.name);
-        if (x1r - x0r < 6 || y1r - y0r < 6) return;
-        if (Math.abs(y0r - miny) < TOL) winY(L, GL, miny, x0r + EDGE, x1r - EDGE, z0, z1, st, true, -0.06);
-        if (Math.abs(y1r - maxy) < TOL) winY(L, GL, maxy, x0r + EDGE, x1r - EDGE, z0, z1, st, true, 0.06);
-        if (Math.abs(x0r - minx) < TOL) winX(L, GL, minx, y0r + EDGE, y1r - EDGE, z0, z1, st, true, -0.06);
-        if (Math.abs(x1r - maxx) < TOL) winX(L, GL, maxx, y0r + EDGE, y1r - EDGE, z0, z1, st, true, 0.06);
-      });
-    }
-
-    if (garageRoom) {
-      var g = garageRoom;
-      var gy = Math.abs(g.y - miny) < TOL ? miny : (Math.abs(g.y + g.d - maxy) < TOL ? maxy : g.y);
-      garageDoorsOn(L, GL, g.x + 0.5, g.x + g.w - 0.5, gy, wOf(g.name), opts.garage);
-    }
-
-    var roof, gLow = ((rt === 'gable' || rt === 'gambrel') && garageRoom && garageRoom.w > 8);
-    // Shared-roof attachment (UK semi/terrace): the main mass's roofed span is
-    // widened by one house-width across the party wall so the ridge lands above
-    // it — one continuous roof for the pair, not two parallel gables.
-    var attach = SPEC.attached || 'none';
-    var _mCnt = _footprintMasses(plan['1f'] || []).length;
-    var _roofExt = function (m, isMain) {
-      var r = { x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1 };
-      if (attach === 'none' || !isMain) return r;
-      var w = r.x1 - r.x0, h = r.y1 - r.y0;
-      if (attach === 'left' || attach === 'both') r.x0 -= w;
-      if (attach === 'right' || attach === 'both') r.x1 += w;
-      if (attach === 'top') r.y0 -= h;
-      if (attach === 'bottom') r.y1 += h;
-      return r;
-    };
-    // Per-building roof: a room may carry `roof` — the first override found
-    // inside a mass wins (merged masses are one building, so they can't split).
-    var _roomRoof = function (m) {
-      var t = null;
-      (plan['1f'] || []).forEach(function (r) {
-        if (t || !r.roof) return;
-        // Any corner (or polygon vertex) inside the mass counts as membership —
-        // an L-room decomposes into several masses and must carry its override
-        // to all of them, not just the one holding its centre.
-        var pts = [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.d], [r.x, r.y + r.d], [r.x + r.w / 2, r.y + r.d / 2]];
-        (r.points || []).forEach(function (p) { pts.push(p); });
-        for (var i = 0; i < pts.length; i++) {
-          var p = pts[i];
-          if (p[0] >= m.x0 - 0.01 && p[0] <= m.x1 + 0.01 && p[1] >= m.y0 - 0.01 && p[1] <= m.y1 + 0.01) { t = r.roof; break; }
-        }
-      });
-      return t || rt;
-    };
-    // Extra roof styles — each draws into L and returns {a,b} for dormer refs.
-    function shedRoofOver(L, GL, x0, y0, x1, y1, eave, rise) {   // lean-to: one slope, high at front
-      var z0 = eave + (rise || _roofRise(y1 - y0));
-      F(L, [[x0,y0,z0],[x1,y0,z0],[x1,y1,eave],[x0,y1,eave]], C.roofF, C.roofS, 1);
-      F(L, [[x0,y0,eave],[x1,y0,eave],[x1,y0,z0],[x0,y0,z0]], C.wallF, C.wallS, 1);          // raised front fascia
-      F(L, [[x0,y0,eave],[x0,y0,z0],[x0,y1,eave]], C.roofF, C.roofS, 1);
-      F(L, [[x1,y0,eave],[x1,y0,z0],[x1,y1,eave]], C.roofF, C.roofS, 1);
-      return { a: x0, b: x1 };
-    }
-    function mansardOver(L, GL, x0, y0, x1, y1, eave, rise) {    // steep skirt ring + flat cap
-      var rs = rise || _roofRise(Math.min(x1 - x0, y1 - y0)), z1 = eave + rs;
-      var ix0 = x0 + (x1 - x0) * 0.2, ix1 = x1 - (x1 - x0) * 0.2, iy0 = y0 + (y1 - y0) * 0.2, iy1 = y1 - (y1 - y0) * 0.2;
-      F(L, [[x0,y0,eave],[x1,y0,eave],[ix1,iy0,z1],[ix0,iy0,z1]], C.roofF, C.roofS, 1);
-      F(L, [[x0,y1,eave],[x1,y1,eave],[ix1,iy1,z1],[ix0,iy1,z1]], C.roofF, C.roofS, 1);
-      F(L, [[x0,y0,eave],[x0,y1,eave],[ix0,iy1,z1],[ix0,iy0,z1]], C.roofF, C.roofS, 1);
-      F(L, [[x1,y0,eave],[x1,y1,eave],[ix1,iy1,z1],[ix1,iy0,z1]], C.roofF, C.roofS, 1);
-      F(L, [[ix0,iy0,z1],[ix1,iy0,z1],[ix1,iy1,z1],[ix0,iy1,z1]], C.roofF, C.roofS, 1);
-      return { a: x0, b: x1 };
-    }
-    function butterflyOver(L, GL, x0, y0, x1, y1, eave, rise) {  // inverted: valley at the centre
-      var cx = (x0 + x1) / 2, zl = eave - Math.max(1.5, (rise || _roofRise(x1 - x0)) * 0.4);
-      F(L, [[x0,y0,eave],[x0,y1,eave],[cx,y1,zl],[cx,y0,zl]], C.roofF, C.roofS, 1);
-      F(L, [[x1,y0,eave],[x1,y1,eave],[cx,y1,zl],[cx,y0,zl]], C.roofF, C.roofS, 1);
-      F(L, [[x0,y0,eave],[x1,y0,eave],[cx,y0,zl]], C.roofF, C.roofS, 1);
-      F(L, [[x0,y1,eave],[x1,y1,eave],[cx,y1,zl]], C.roofF, C.roofS, 1);
-      return { a: x0, b: x1 };
-    }
-    function mshapeOver(L, GL, x0, y0, x1, y1, eave, rise) {     // twin gables side by side
-      var cx = (x0 + x1) / 2;
-      gableRoofOver(L, GL, x0, y0, cx, y1, eave, rise);
-      return gableRoofOver(L, GL, cx, y0, x1, y1, eave, rise);
-    }
-    function crossGableOver(L, GL, x0, y0, x1, y1, eave, rise) { // main gable + perpendicular wing
-      var r = gableRoofOver(L, GL, x0, y0, x1, y1, eave, rise);
-      var pk = eave + (rise || _roofRise(Math.min(x1 - x0, y1 - y0))) * 0.8;
-      var wy0 = y0 + (y1 - y0) * 0.3, wy1 = y0 + (y1 - y0) * 0.7, wx0 = x0 + (x1 - x0) * 0.12, wx1 = x1 - (x1 - x0) * 0.12;
-      if (r.axis === 'x') {   // main ridge along x → wing ridge along y
-        var rcx = (wx0 + wx1) / 2;
-        F(L, [[wx0,wy0,eave],[wx0,wy1,eave],[rcx,wy1,pk],[rcx,wy0,pk]], C.roofF, C.roofS, 1);
-        F(L, [[wx1,wy0,eave],[wx1,wy1,eave],[rcx,wy1,pk],[rcx,wy0,pk]], C.roofDk, C.roofSdk, 0.7);
-        F(L, [[wx0,wy0,eave],[wx1,wy0,eave],[rcx,wy0,pk]], C.roofF, C.roofS, 1);
-        F(L, [[wx0,wy1,eave],[wx1,wy1,eave],[rcx,wy1,pk]], C.roofDk, C.roofSdk, 0.7);
-      } else {                // main ridge along y → wing ridge along x
-        var rc = (wy0 + wy1) / 2;
-        F(L, [[wx0,wy0,eave],[wx1,wy0,eave],[wx1,rc,pk],[wx0,rc,pk]], C.roofF, C.roofS, 1);
-        F(L, [[wx0,wy1,eave],[wx1,wy1,eave],[wx1,rc,pk],[wx0,rc,pk]], C.roofDk, C.roofSdk, 0.7);
-        F(L, [[wx0,wy0,eave],[wx0,wy1,eave],[wx0,rc,pk]], C.roofF, C.roofS, 1);
-        F(L, [[wx1,wy0,eave],[wx1,wy1,eave],[wx1,rc,pk]], C.roofDk, C.roofSdk, 0.7);
-      }
-      return r;
-    }
-    function jerkinheadOver(L, GL, x0, y0, x1, y1, eave, rise) { // clipped gable — shortened ridge + hip end caps
-      var W = x1 - x0, Dd = y1 - y0, alongX = W >= Dd, span = alongX ? Dd : W;
-      var p = SPEC.pitch != null ? SPEC.pitch : 1;
-      var zR = eave + Math.max((span / 2) * 0.9 * Math.max(p, 0.08), rise || 0);
-      if (alongX) {   // ridge along x at yC, clipped at both x ends
-        var yC = (y0 + y1) / 2, clip = W * 0.15;
-        F(L, [[x0,y0,eave],[x1,y0,eave],[x1 - clip,yC,zR],[x0 + clip,yC,zR]], C.roofF, C.roofS, 0.85);   // front slope
-        F(L, [[x0,y1,eave],[x1,y1,eave],[x1 - clip,yC,zR],[x0 + clip,yC,zR]], C.roofDk, C.roofSdk, 0.7); // back slope
-        F(L, [[x0,y0,eave],[x0,y1,eave],[x0 + clip,yC,zR]], C.roofF, C.roofS, 0.8);                      // left hip cap
-        F(L, [[x1,y0,eave],[x1,y1,eave],[x1 - clip,yC,zR]], C.roofDk, C.roofSdk, 0.7);                   // right hip cap
-      } else {        // ridge along y at xC, clipped at both y ends
-        var xC = (x0 + x1) / 2, clip = Dd * 0.15;
-        F(L, [[x0,y0,eave],[x0,y1,eave],[xC,y1 - clip,zR],[xC,y0 + clip,zR]], C.roofF, C.roofS, 0.85);
-        F(L, [[x1,y0,eave],[x1,y1,eave],[xC,y1 - clip,zR],[xC,y0 + clip,zR]], C.roofDk, C.roofSdk, 0.7);
-        F(L, [[x0,y0,eave],[x1,y0,eave],[xC,y0 + clip,zR]], C.roofF, C.roofS, 0.8);
-        F(L, [[x0,y1,eave],[x1,y1,eave],[xC,y1 - clip,zR]], C.roofDk, C.roofSdk, 0.7);
-      }
-      return { a: x0, b: x1 };
-    }
-    function roofOver(L, GL, rt, x0, y0, x1, y1, eave, rise, ztop) {
-      if (rt === 'flat')        return flatRoofOver(L, GL, x0, y0, x1, y1, ztop || eave);
-      if (rt === 'hip')         return hipRoofOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'gambrel')     return gambrelRoofOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'shed')        return shedRoofOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'mansard')     return mansardOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'butterfly')   return butterflyOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'mshape')      return mshapeOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'crossgable')  return crossGableOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'jerkinhead')  return jerkinheadOver(L, GL, x0, y0, x1, y1, eave, rise);
-      if (rt === 'hipvalley')   return hipRoofOver(L, GL, x0, y0, x1, y1, eave, rise);
-      return gableRoofOver(L, GL, x0, y0, x1, y1, eave, rise);   // gable / dormer / unknown
-    }
-    if (rt === 'flat' || rt === 'hip') {
-      // Per-mass: a flat or hip roof belongs to EACH building — one slab must
-      // never span from the main house across every detached outbuilding.
-      var _fm = _footprintMasses(plan['1f'] || []);
-      if (!_fm.length) _fm = [{ x0: minx, y0: miny, x1: maxx, y1: maxy }];
-      _fm.sort(function (a, b) { return (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0); });
-      _fm.forEach(function (m, mi) {
-        var _rs = _roofExt(m, mi === 0);
-        var _r = roofOver(L, GL, _roomRoof(m), _rs.x0, _rs.y0, _rs.x1, _rs.y1, eave, minRise, ztop);
-        if (mi === 0) roof = _r;
-      });
-    }
-    else if (gLow) {
-      // House = non-garage 1f rooms. If they nearly fill their bbox it's a rectangle -> one
-      // gable (un-roomed interior gaps don't fragment it); a real notch (<85%) -> per mass.
-      var houseRooms = (plan['1f'] || []).filter(function (r) { return r !== garageRoom && r.type !== 'outdoor' && r.type !== 'stairs' && r.type !== 'door'; });
-      var hb = null, harea = 0;
-      houseRooms.forEach(function (r) { harea += r.w * r.d; if (!hb) hb = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d }; else { hb.x0 = Math.min(hb.x0, r.x); hb.y0 = Math.min(hb.y0, r.y); hb.x1 = Math.max(hb.x1, r.x + r.w); hb.y1 = Math.max(hb.y1, r.y + r.d); } });
-      var hbArea = hb ? (hb.x1 - hb.x0) * (hb.y1 - hb.y0) : 0;
-      var houseRect = !hb || hbArea <= 0 || (harea / hbArea) >= 0.85;
-      if (!houseRect) {
-        var hmasses = _footprintMasses(houseRooms);
-        hmasses.sort(function (a, b) { return (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0); });
-        hmasses.forEach(function (m, mi) { var _rs = _roofExt(m, mi === 0); var _r = roofOver(L, GL, _roomRoof(m), _rs.x0, _rs.y0, _rs.x1, _rs.y1, eave, minRise, ztop); if (mi === 0) roof = _r; });
-      } else {
-        var _rsh = _roofExt({ x0: hb.x0, y0: hb.y0, x1: hb.x1, y1: hb.y1 }, true);
-        roof = roofOver(L, GL, _roomRoof({ x0: hb.x0, y0: hb.y0, x1: hb.x1, y1: hb.y1 }), _rsh.x0, _rsh.y0, _rsh.x1, _rsh.y1, eave, minRise, ztop);
-      }
-      // attached garage: low, shallow-pitch roof over its ACTUAL bbox (spans its real depth)
-      // — honor a per-room roof override when the user set one.
-      if (garageRoom.roof) roofOver(L, GL, garageRoom.roof, garageRoom.x, garageRoom.y, garageRoom.x + garageRoom.w, garageRoom.y + garageRoom.d, _oneFloorTop(), 0, ztop);
-      else gableRoofOver(L, GL, garageRoom.x, garageRoom.y, garageRoom.x + garageRoom.w, garageRoom.y + garageRoom.d, _oneFloorTop(), 0, 0.20);
-    } else {
-      var _masses = _footprintMasses(plan['1f'] || []);
-      if (_masses.length > 1) {   // irregular footprint (L/T) -> a gable per rectangular mass
-        _masses.sort(function (a, b) { return (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0); });
-        _masses.forEach(function (m, mi) {
-          var _rs = _roofExt(m, mi === 0);
-          var _r = roofOver(L, GL, _roomRoof(m), _rs.x0, _rs.y0, _rs.x1, _rs.y1, eave, minRise, ztop);
-          if (mi === 0) roof = _r;   // largest mass is the dormer reference
-        });
-      } else {
-        var _rs2 = _roofExt({ x0: minx, y0: miny, x1: maxx, y1: maxy }, _mCnt <= 1);
-        roof = roofOver(L, GL, _roomRoof({ x0: minx, y0: miny, x1: maxx, y1: maxy }), _rs2.x0, _rs2.y0, _rs2.x1, _rs2.y1, eave, minRise, ztop);
-      }
-    }
-
-    var d2 = 'off';
-    (plan['2f'] || []).forEach(function (r) { var s = wOf(r.name); if (s === 'dom') d2 = 'dom'; else if (s === 'on' && d2 !== 'dom') d2 = 'on'; });
-    if (rt !== 'flat') {
-      var dormF = ((opts.elements && opts.elements['2f']) || []).filter(function (e) { return e.type === 'dormer' && e.slope !== 'rear'; });
-      var dormR = ((opts.elements && opts.elements['2f']) || []).filter(function (e) { return e.type === 'dormer' && e.slope === 'rear'; });
-      // occupancy of the 2f room sitting under a dormer at fraction `frac` along the
-      // roof — so each dormer lights for ITS room, not the whole floor (v7.94.0).
-      var _dSt = function (frac) { var cx = roof.a + (roof.b - roof.a) * frac; var rm = (plan['2f'] || []).filter(function (r) { return cx >= r.x && cx <= r.x + r.w; })[0]; return rm ? wOf(rm.name) : 'off'; };
-      var _autoPos = function (n) { var ps = []; for (var k = 0; k < n; k++) ps.push((k + 1) / (n + 1)); return ps; };
-      if (dormF.length) { var _pf = dormF.map(function (e) { return e.pos != null ? e.pos : 0.5; }); dormersOn(L, GL, roof, 0, d2, false, _pf, _pf.map(_dSt)); }
-      else if (SPEC.dormersFront) { var _pfa = _autoPos(SPEC.dormersFront); dormersOn(L, GL, roof, 0, d2, false, _pfa, _pfa.map(_dSt)); }
-      if (dormR.length) { var _pr = dormR.map(function (e) { return e.pos != null ? e.pos : 0.5; }); dormersOn(L, GL, roof, 0, d2, true, _pr, _pr.map(_dSt)); }
-      else if (SPEC.dormersRear) { var _pra = _autoPos(SPEC.dormersRear); dormersOn(L, GL, roof, 0, d2, true, _pra, _pra.map(_dSt)); }
-    }
-
-    // Attached housing (UK semi / terrace): the neighbour's mirrored mass as a
-    // dim ghost — party wall + shared-roof read, without claiming lit windows.
-    var attach = SPEC.attached || 'none';
-    if (attach !== 'none') {
-      // Only the MAIN mass gets a neighbour — mirroring every mass would drop a
-      // ghost into the gap between the house and any detached outbuilding.
-      var _gm = _footprintMasses(plan['1f'] || []);
-      var _main = null;
-      _gm.forEach(function (m) { if (!_main || (m.x1 - m.x0) * (m.y1 - m.y0) > (_main.x1 - _main.x0) * (_main.y1 - _main.y0)) _main = m; });
-      if (!_main && (plan['1f'] || []).length) _main = { x0: minx, y0: miny, x1: maxx, y1: maxy };
-      var gFill = 'rgba(10,20,30,0.55)', gStroke = 'rgba(90,130,160,0.3)', gRoof = 'rgba(8,17,26,0.88)', gRoofS = 'rgba(90,130,160,0.22)';
-      if (_main) {
-        var m = _main, mw = m.x1 - m.x0, mh = m.y1 - m.y0;
-        [['left', m.x0 - mw, m.x0, m.y0, m.y1],
-         ['right', m.x1, m.x1 + mw, m.y0, m.y1],
-         ['top', m.x0, m.x1, m.y0 - mh, m.y0],
-         ['bottom', m.x0, m.x1, m.y1, m.y1 + mh]].forEach(function (s) {
-          // 'both' = terrace = left+right only; top/bottom ghosts would be unroofed
-          if (attach === 'both' ? (s[0] !== 'left' && s[0] !== 'right') : attach !== s[0]) return;
-          var gx0 = s[1], gx1 = s[2], gy0 = s[3], gy1 = s[4];
-          // Walls only — the widened main roof already spans this ghost mass,
-          // so the pair shares ONE roof instead of two parallel gables.
-          F(L, [[gx0,gy0,0],[gx1,gy0,0],[gx1,gy0,eave],[gx0,gy0,eave]], gFill, gStroke, 0.4);
-          F(L, [[gx0,gy1,0],[gx1,gy1,0],[gx1,gy1,eave],[gx0,gy1,eave]], gFill, gStroke, 0.4);
-          F(L, [[gx0,gy0,0],[gx0,gy1,0],[gx0,gy1,eave],[gx0,gy0,eave]], gFill, gStroke, 0.4);
-          F(L, [[gx1,gy0,0],[gx1,gy1,0],[gx1,gy1,eave],[gx1,gy0,eave]], gFill, gStroke, 0.4);
-        });
-      }
-    }
-
-    // 2nd-floor placed windows: side walls land on the gable ends, front/back on the
-    // roof slope (front-facing 2F windows are the dormers). Lit by upstairs occupancy.
-    var h2 = null;
-    (plan['2f'] || []).forEach(function (r) {
-      if (!h2) h2 = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d };
-      else { h2.x0 = Math.min(h2.x0, r.x); h2.y0 = Math.min(h2.y0, r.y); h2.x1 = Math.max(h2.x1, r.x + r.w); h2.y1 = Math.max(h2.y1, r.y + r.d); }
-    });
-    if (!h2) h2 = { x0: minx, y0: miny, x1: maxx, y1: maxy };
-    // 2nd-floor gable-end windows ride high on the gable, but clamped under the actual
-    // roofline at their position — so they clear the low garage roof yet never poke through
-    // the slope (v7.94.0). Front/back 2F glazing stays lower: that face is roof, so it reads
-    // as dormers. ridgeApprox = eave + minRise is the gable peak height (story-driven).
-    var gyC = (h2.y0 + h2.y1) / 2, gHalf = Math.max((h2.y1 - h2.y0) / 2, 0.1), ridgeApprox = eave + (minRise || 0);
-    ((opts.elements && opts.elements['2f']) || []).filter(function (e) { return e.type === 'window'; }).forEach(function (e) {
-      var p = e.pos != null ? e.pos : 0.5, w = e.w || 4;
-      if (e.x != null) {
-        // edge-anchored: resolved centre + cardinal hint from the real wall
-        if (e.wall === 'front' || e.wall === 'back') winY(L, GL, e.y, e.x - w / 2, e.x + w / 2, 10.8, 13.8, winOcc2f(e.x, e.y), true, e.wall === 'front' ? -0.3 : 0.3);
-        else {
-          var roofAtEx = eave + (1 - Math.min(1, Math.abs(e.y - gyC) / gHalf)) * (ridgeApprox - eave);
-          var zHiE = Math.min(15.0, roofAtEx - 0.5), zLoE = Math.max(zHiE - 2.8, 10.2);
-          winX(L, GL, e.x, e.y - w / 2, e.y + w / 2, zLoE, zHiE, winOcc2f(e.x, e.y), true, e.wall === 'left' ? -0.06 : 0.06);
-        }
-      } else if (e.wall === 'left' || e.wall === 'right') {
-        var xg = e.wall === 'left' ? ((h2.x0 - minx < 3) ? minx : h2.x0) : ((maxx - h2.x1 < 3) ? maxx : h2.x1), yc = h2.y0 + p * (h2.y1 - h2.y0);
-        var roofAtYc = eave + (1 - Math.min(1, Math.abs(yc - gyC) / gHalf)) * (ridgeApprox - eave);
-        var zHi = Math.min(15.0, roofAtYc - 0.5), zLo = Math.max(zHi - 2.8, 10.2);
-        winX(L, GL, xg, yc - w / 2, yc + w / 2, zLo, zHi, winOcc2f(xg, yc), true, e.wall === 'left' ? -0.06 : 0.06);
-      } else {
-        var cx2 = h2.x0 + p * (h2.x1 - h2.x0), yf = e.wall === 'front' ? h2.y0 + 3.5 : h2.y1 - 3.5;
-        winY(L, GL, yf, cx2 - w / 2, cx2 + w / 2, 10.8, 13.8, winOcc2f(cx2, yf), true, e.wall === 'front' ? -0.3 : 0.3);
-      }
-    });
-
-    // basement exterior openings — walkout doors / egress windows at grade (v7.94.0)
-    var hb = null;
-    (plan['bsmt'] || []).forEach(function (r) {
-      if (!hb) hb = { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.d };
-      else { hb.x0 = Math.min(hb.x0, r.x); hb.y0 = Math.min(hb.y0, r.y); hb.x1 = Math.max(hb.x1, r.x + r.w); hb.y1 = Math.max(hb.y1, r.y + r.d); }
-    });
-    var placedB = ((opts.elements && opts.elements['bsmt']) || []).filter(function (e) { return e.type === 'window' || (e.type === 'door' && e.kind !== 'interior' && e.kind !== 'cased'); });
-    if (hb && placedB.length) {
-      placedB.forEach(function (e) {
-        var p = e.pos != null ? e.pos : 0.5, w = e.w || 4, horiz = (e.wall === 'front' || e.wall === 'back'), cx, cy;
-        if (e.x != null) { cx = e.x; cy = e.y; }
-        else if (e.wall === 'front') { cx = hb.x0 + p * (hb.x1 - hb.x0); cy = miny; }
-        else if (e.wall === 'back') { cx = hb.x0 + p * (hb.x1 - hb.x0); cy = maxy; }
-        else if (e.wall === 'left') { cx = (hb.x0 - minx < 3) ? minx : hb.x0; cy = hb.y0 + p * (hb.y1 - hb.y0); }
-        else { cx = (maxx - hb.x1 < 3) ? maxx : hb.x1; cy = hb.y0 + p * (hb.y1 - hb.y0); }
-        if (e.type === 'window') {
-          if (horiz) winY(L, GL, cy, cx - w / 2, cx + w / 2, 0.6, 3.4, 'off', true, e.wall === 'front' ? -0.06 : 0.06);
-          else winX(L, GL, cx, cy - w / 2, cy + w / 2, 0.6, 3.4, 'off', true, e.wall === 'left' ? -0.06 : 0.06);
-        } else if (e.kind === 'cellar') {
-          bulkheadDoor(L, GL, e.wall, cx, cy, Math.max(w, 5), e.open);
-        } else {
-          doorOnWall(L, GL, e.wall, cx, cy, Math.max(w, 3), 0.3, 6.4, e.open);
-        }
-      });
-    }
-    // auto bulkhead only when nothing is placed on the 1st floor or basement —
-    // and not when the household says the basement is entered from INSIDE (the
-    // European norm: dig the hole, build on it, reach the cellar by interior
-    // stairs), which would make an exterior bulkhead plain wrong (#324).
-    if (SPEC.basementEntrance !== 'interior'
-        && !placed.length && !placedB.length && plan['bsmt'] && plan['bsmt'].length) {
-      bulkheadDoor(L, GL, 'back', (minx + maxx) / 2, maxy, 6, false);
-    }
-
-    // Chimney: single edge stack (right/left) as before, or one-or-more central
-    // stacks rising through the ridge (common on European houses) (#324).
-    var side = SPEC.chimney, yc = (miny + maxy) / 2;
-    var cn = Math.max(1, Math.min(4, Math.round(SPEC.chimneyCount || 1)));
-    var ridgeZ = (roof && roof.ridge != null) ? roof.ridge : ztop;
-    var _cfrac = function (i) { return (i + 1) / (cn + 1); };
-    var ci;
-    if (side === 'center') {
-      for (ci = 0; ci < cn; ci++) {
-        var ccx, ccy;
-        if (roof && roof.axis === 'x' && roof.a != null) { ccx = roof.a + (roof.b - roof.a) * _cfrac(ci); ccy = (roof.mid != null ? roof.mid : yc); }
-        else if (roof && roof.axis === 'y') { ccx = (minx + maxx) / 2; ccy = miny + (maxy - miny) * _cfrac(ci); }
-        else { ccx = minx + (maxx - minx) * _cfrac(ci); ccy = yc; }  // flat / unknown roof
-        chimneyStack(L, ccx, ccy, ridgeZ - 1.5, ridgeZ + 4);
-      }
-    } else if (side === 'left' && roof.ridge) {
-      for (ci = 0; ci < cn; ci++) chimneyAt(L, minx, cn === 1 ? yc : miny + (maxy - miny) * _cfrac(ci), roof.ridge + 4, -1);
-    } else if (side === 'right' && roof.ridge) {
-      for (ci = 0; ci < cn; ci++) chimneyAt(L, maxx, cn === 1 ? yc : miny + (maxy - miny) * _cfrac(ci), roof.ridge + 4, 1);
-    }
-
-    return { faces: L, glow: GL, labels: LBL };
-  }
-
-  function buildFromPlan(opts) {
-    var plan = opts.plan || {}, lit = opts.lit || {}, floor = opts.floor || 'all';
-    var L = [], GL = [], LBL = [];
-    var stOf = function (n) { var s = lit[String(n).toLowerCase()]; return s === 'dom' ? 'dom' : s === 'mmwave' ? 'mmwave' : s ? 'on' : 'off'; };
-    // footprint bbox across all floors -> center + exterior walls
-    var minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9, ztop = -1e9;
-    Object.keys(plan).forEach(function (fk) {
-      var z = _planZ(fk);
-      if (fk !== 'b' && fk !== 'bsmt' && z[1] > ztop) ztop = z[1];
-      (plan[fk] || []).forEach(function (r) {
-        if (r.x < minx) minx = r.x; if (r.y < miny) miny = r.y;
-        if (r.x + r.w > maxx) maxx = r.x + r.w; if (r.y + r.d > maxy) maxy = r.y + r.d;
-      });
-    });
-    if (minx > maxx) { minx = XG0; miny = 0; maxx = XHE; maxy = D; }
-    if (ztop < 0) ztop = RIDGE;
-    CENTER = [(minx + maxx) / 2, (miny + maxy) / 2, WALL * 0.5];
-    var draw = function (fk) {
-      var z = _planZ(fk);
-      (plan[fk] || []).forEach(function (r) {
-        if (r.points && r.points.length >= 3) roomPrism(L, LBL, r.points, z[0], z[1], r.label || r.name, stOf(r.name));
-        else roomBox(L, LBL, r.x, r.y, r.w, r.d, z[0], z[1], r.label || r.name, stOf(r.name));
-      });
-    };
-    if (floor !== 'all') {
-      var pf = _planFloorKey(plan, floor);
-      draw(pf);
-      // interior doors on this floor's rooms, open/closed from their sensor (v7.94.0)
-      var zf = _planZ(pf);
-      ((opts.elements && opts.elements[pf]) || []).filter(function (e) { return e.type === 'door' && e.kind === 'interior'; }).forEach(function (e) {
-        var rname = String(e.room || '').toLowerCase();
-        var rr = (plan[pf] || []).filter(function (r) { return String(r.name).toLowerCase() === rname; })[0];
-        if (!rr && e.x == null) return;
-        var p = e.pos != null ? e.pos : 0.5, w = Math.max(e.w || 3, 3);
-        var rx0 = rr ? rr.x : 0, ry0 = rr ? rr.y : 0, rx1 = rr ? rr.x + rr.w : 0, ry1 = rr ? rr.y + rr.d : 0, cx, cy;
-        if (e.x != null) { cx = e.x; cy = e.y; }
-        else if (e.wall === 'front') { cx = rx0 + p * (rx1 - rx0); cy = ry0; }
-        else if (e.wall === 'back') { cx = rx0 + p * (rx1 - rx0); cy = ry1; }
-        else if (e.wall === 'left') { cx = rx0; cy = ry0 + p * (ry1 - ry0); }
-        else { cx = rx1; cy = ry0 + p * (ry1 - ry0); }
-        doorOnWall(L, GL, e.wall, cx, cy, w, zf[0] + 0.3, Math.min(zf[0] + 7, zf[1] - 0.2), e.open);
-      });
-      ((opts.elements && opts.elements[pf]) || []).filter(function (e) { return e.type === 'door' && e.kind === 'cased'; }).forEach(function (e) {
-        var rname = String(e.room || '').toLowerCase();
-        var rr = (plan[pf] || []).filter(function (r) { return String(r.name).toLowerCase() === rname; })[0];
-        if (!rr && e.x == null) return;
-        var p = e.pos != null ? e.pos : 0.5, w = Math.max(e.w || 3, 3);
-        var rx0 = rr ? rr.x : 0, ry0 = rr ? rr.y : 0, rx1 = rr ? rr.x + rr.w : 0, ry1 = rr ? rr.y + rr.d : 0, cx, cy;
-        if (e.x != null) { cx = e.x; cy = e.y; }
-        else if (e.wall === 'front') { cx = rx0 + p * (rx1 - rx0); cy = ry0; }
-        else if (e.wall === 'back') { cx = rx0 + p * (rx1 - rx0); cy = ry1; }
-        else if (e.wall === 'left') { cx = rx0; cy = ry0 + p * (ry1 - ry0); }
-        else { cx = rx1; cy = ry0 + p * (ry1 - ry0); }
-        casedOnWall(L, GL, e.wall, cx, cy, w, zf[0] + 0.3, Math.min(zf[0] + 7, zf[1] - 0.2));
-      });
-      // interior windows — glazing on a chosen room's wall: between two rooms,
-      // or facing an interior courtyard/balcony between two masses. Not bound to
-      // the four outer walls like exterior windows (#324).
-      ((opts.elements && opts.elements[pf]) || []).filter(function (e) { return e.type === 'window' && e.kind === 'interior'; }).forEach(function (e) {
-        var rr = (plan[pf] || []).filter(function (r) { return String(r.name).toLowerCase() === String(e.room || '').toLowerCase(); })[0];
-        if (!rr && e.x == null) return;
-        var p = e.pos != null ? e.pos : 0.5, w = Math.max(e.w || 3, 2);
-        var rx0 = rr ? rr.x : 0, ry0 = rr ? rr.y : 0, rx1 = rr ? rr.x + rr.w : 0, ry1 = rr ? rr.y + rr.d : 0;
-        var zw0 = zf[0] + 2.5, zw1 = Math.min(zf[0] + 6.5, zf[1] - 0.4), cx, cy;
-        if (e.x != null) { cx = e.x; cy = e.y; }
-        else if (e.wall === 'front') { cx = rx0 + p * (rx1 - rx0); cy = ry0; }
-        else if (e.wall === 'back')  { cx = rx0 + p * (rx1 - rx0); cy = ry1; }
-        else if (e.wall === 'left')  { cx = rx0; cy = ry0 + p * (ry1 - ry0); }
-        else                         { cx = rx1; cy = ry0 + p * (ry1 - ry0); }
-        if (e.wall === 'front' || e.wall === 'back') winY(L, GL, cy, cx - w / 2, cx + w / 2, zw0, zw1, 'off', true, e.wall === 'front' ? -0.06 : 0.06);
-        else winX(L, GL, cx, cy - w / 2, cy + w / 2, zw0, zw1, 'off', true, e.wall === 'left' ? -0.06 : 0.06);
-      });
-      // balcony / French doors — a full-height glazed door on a chosen room's
-      // wall (floor-to-head glass), lit when its sensor says open (#324).
-      ((opts.elements && opts.elements[pf]) || []).filter(function (e) { return e.type === 'door' && e.kind === 'french'; }).forEach(function (e) {
-        var rr = (plan[pf] || []).filter(function (r) { return String(r.name).toLowerCase() === String(e.room || '').toLowerCase(); })[0];
-        if (!rr && e.x == null) return;
-        var p = e.pos != null ? e.pos : 0.5, w = Math.max(e.w || 4, 3), stt = e.open ? 'on' : 'off';
-        var rx0 = rr ? rr.x : 0, ry0 = rr ? rr.y : 0, rx1 = rr ? rr.x + rr.w : 0, ry1 = rr ? rr.y + rr.d : 0;
-        var zd0 = zf[0] + 0.3, zd1 = Math.min(zf[0] + 7, zf[1] - 0.2), cx, cy;
-        if (e.x != null) { cx = e.x; cy = e.y; }
-        else if (e.wall === 'front') { cx = rx0 + p * (rx1 - rx0); cy = ry0; }
-        else if (e.wall === 'back')  { cx = rx0 + p * (rx1 - rx0); cy = ry1; }
-        else if (e.wall === 'left')  { cx = rx0; cy = ry0 + p * (ry1 - ry0); }
-        else                         { cx = rx1; cy = ry0 + p * (ry1 - ry0); }
-        if (e.wall === 'front' || e.wall === 'back') winY(L, GL, cy, cx - w / 2, cx + w / 2, zd0, zd1, stt, true, e.wall === 'front' ? -0.07 : 0.07, 2);
-        else winX(L, GL, cx, cy - w / 2, cy + w / 2, zd0, zd1, stt, true, e.wall === 'left' ? -0.07 : 0.07);
-      });
-      return { faces: L, glow: GL, labels: LBL };
-    }
-    // Whole-house view: clean exterior shell with presence as lit windows.
-    return buildExteriorFromPlan(opts, plan, minx, miny, maxx, maxy, ztop);
-  }
-
-  // ---------- assemble a frame for given options ----------
   function build(opts) {
     opts = opts || {};
-    applySpec(opts.spec);                           // home type/specs (empty = default)
-    if (opts.plan) return buildFromPlan(opts);      // data-driven: geometry from the editor's rooms
-    CENTER = DEFAULT_CENTER;                         // hardcoded path uses the fixed model center
-    var lit = opts.lit || {};                       // { 'master bedroom':'on'|'mmwave'|'dom', ... }
-    var doors = opts.doors || {};                   // { front:'open'|'closed', garage:..., cellar:..., ... }
-    var floor = opts.floor || 'all';
-    var stOf = function (name) { var s = lit[String(name).toLowerCase()]; return s === 'dom' ? 'dom' : s === 'mmwave' ? 'mmwave' : s ? 'on' : 'off'; };
+    applySpec(opts.spec);
+    var lit = opts.lit || {}, doors = opts.doors || {}, floor = opts.floor || 'all';
+    var stOf = mkStOf(lit);
     var dOf = function (k) { return doors[k] === 'open' ? 'open' : 'closed'; };
     var L = [], GL = [], LBL = [];
 
     if (floor !== 'all') {
-      // floor isolation: faint shell context + translucent labeled rooms for this level
       buildContext(L, floor);
-      buildRooms(floor, lit, doors, L, LBL);
+      buildRooms(floor, lit, L, LBL);
       return { faces: L, glow: GL, labels: LBL };
     }
 
-    buildShell(L, GL);
-    chimney(L, SPEC.chimney);
-    garageDoors(L, GL, stOf('garage'), dOf('garage'));
+    buildShell(L);
+    chimney(L);
+    garageDoor(L, GL, stOf('garage'), dOf('garage'));
 
-    // dormers — counts configurable; unset = the approved default layout
-    if (SPEC.dormersFront == null) {
-      dormerFront(L, GL, XGH + 9, stOf("eliana's room"));
-      dormerFront(L, GL, XGH + 24, stOf('master bedroom'));
-    } else {
-      var fKeys = ["eliana's room", 'master bedroom'], df;
-      for (df = 0; df < SPEC.dormersFront; df++)
-        dormerFront(L, GL, XGH + HW * (df + 1) / (SPEC.dormersFront + 1), stOf(fKeys[df] || fKeys[fKeys.length - 1]));
-    }
-    if (SPEC.dormersRear == null) {
-      dormerRearRound(L, GL, XGH + 16, stOf('bath'));
-    } else {
-      var dr;
-      for (dr = 0; dr < SPEC.dormersRear; dr++)
-        dormerRearRound(L, GL, XGH + HW * (dr + 1) / (SPEC.dormersRear + 1), stOf('bath'));
-    }
-
-    // front facade: Dining (one window, L) · front door (centered) · Living Room (one window, R) — matching pair
-    winY(L, GL, 0, XGH + 4, XGH + 8.5, 3, 7, stOf('dining room'), true);              // dining window
-    doorY(L, GL, 0, XGH + 14.5, XGH + 17.5, 0, 7, -0.06, 'left', dOf('front'));        // front entry (centered)
-    winY(L, GL, 0, XGH + 23.5, XGH + 28, 3, 7, stOf('living room'), true);            // living-room window (matches dining)
-    // right (east) gable corners: Living Rm front (SE), Guest Rm rear (NE) — flank the chimney
-    winX(L, GL, XHE, 3.5, 7.5, 3, 7, stOf('living room'), true);
-    winX(L, GL, XHE, 16.5, 20.5, 3, 7, stOf('guest room'), true);
-    // rear (north) facade: Kitchen (NW) · Guest (NE) windows · garage man-door · cellar bulkhead
-    winY(L, GL, D, XGH + 3, XGH + 9, 3, 7, stOf('kitchen'), true, 0.06);
-    winY(L, GL, D, XGH + 22, XGH + 28, 3, 7, stOf('guest room'), true, 0.06);
-    doorY(L, GL, D, 25.2, 28.2, 0, 6.8, 0.06, 'right', dOf('garage_rear'));            // garage rear man-door (~3ft W of junction)
-    bulkhead(L, GL, 33.5, 38.5, dOf('cellar'));                                        // cellar door under the kitchen window
-
+    // porch front: window . front door (centred) . window
+    var PK = stOf('porch'), LV = stOf('living room'), KI = stOf('kitchen'), BR = stOf(['master bed','master bedroom']);
+    var EV = stOf(['evies room',"evie's room",'evie room']), ST = stOf(['stairs','stairway']), BA = stOf('basement');
+    var BK = stOf(['back room','backroom']), GU = stOf('guest room'), GA = stOf('garage');
+    var cx = W / 2, FO = -0.06;
+    // FRONT of porch: centred door, two big windows each side
+    doorY(L, GL, 0, cx - 1.75, cx + 1.75, 0, 7, FO, 'left', dOf('front'));
+    winY(L, GL, 0, 1.0, 5.2, 1.5, 7, PK, true);  winY(L, GL, 0, 5.9, 10.0, 1.5, 7, PK, true);
+    winY(L, GL, 0, W - 5.2, W - 1.0, 1.5, 7, PK, true);  winY(L, GL, 0, W - 10.0, W - 5.9, 1.5, 7, PK, true);
+    // porch sides: mostly glass, two big windows each
+    winX(L, GL, 0, 0.8, 3.7, 1.5, 7, PK, true, -0.06);  winX(L, GL, 0, 4.5, 7.4, 1.5, 7, PK, true, -0.06);
+    winX(L, GL, W, 0.8, 3.7, 1.5, 7, PK, true, 0.06);   winX(L, GL, W, 4.5, 7.4, 1.5, 7, PK, true, 0.06);
+    // porch inner wall (house front): door a bit left of centre, window each side
+    doorY(L, GL, PD, cx - 5.2, cx - 1.8, 0, 7, FO, 'left', 'closed');
+    winY(L, GL, PD, cx - 11.2, cx - 6.8, 2.5, 6.5, LV, true);
+    winY(L, GL, PD, cx + 0.5, cx + 4.9, 2.5, 6.5, LV, true);
+    // 2nd floor front: two bedroom windows
+    winY(L, GL, PD, 4.5, 9.0, 10.5, 14.5, BR, true);
+    winY(L, GL, PD, W - 9.0, W - 4.5, 10.5, 14.5, BR, true);
+    // LEFT (kitchen/garage side)
+    winX(L, GL, 0, 14.5, 20.5, 2.5, 6.5, LV, true, -0.06);
+    winX(L, GL, 0, 21.5, 25, 10.5, 14.5, ST, true, -0.06);
+    winX(L, GL, 0, 27, 30.5, 10.5, 14.5, ST, true, -0.06);
+    winX(L, GL, 0, 28, 32, 2.5, 6.5, KI, true, -0.06);
+    winX(L, GL, 0, 33, 36, 2.5, 6.5, KI, true, -0.06);
+    winX(L, GL, 0, 12, 15.5, 0.2, 1.7, BA, true, -0.06);
+    winX(L, GL, 0, 30, 33.5, 0.2, 1.7, BA, true, -0.06);
+    // RIGHT
+    winX(L, GL, W, 10, 14.5, 2.5, 6.5, LV, true, 0.06);
+    winX(L, GL, W, 17.5, 22, 2.5, 6.5, LV, true, 0.06);
+    winX(L, GL, W, 21, 25, 10.5, 14.5, EV, true, 0.06);
+    winX(L, GL, W, 27, 30.5, 10.5, 14.5, EV, true, 0.06);
+    winX(L, GL, W, 12, 15.5, 0.2, 1.7, BA, true, 0.06);
+    winX(L, GL, W, 30, 33.5, 0.2, 1.7, BA, true, 0.06);
+    // BACK
+    doorY(L, GL, D, 2.5, 6, 0, 7, 0.06, 'right', dOf('back'));
+    winY(L, GL, D, 9, 13.5, 2.5, 6.5, BK, true, 0.06);
+    winY(L, GL, D, 16.5, 21, 2.5, 6.5, BK, true, 0.06);
+    winY(L, GL, YB, 6.8, 10.3, 12.5, 16, GU, true, 0.06);
+    // GARAGE
+    doorX(L, GX1, GY0 + 2.5, GY0 + 5.5, 0, 6.8, 0.06);
+    winX(L, GL, GX0, GY0 + 11.5, GY0 + 15, 3.5, 6.5, GA, true, -0.06);
     return { faces: L, glow: GL, labels: LBL };
   }
 
-  // ---------- render to SVG ----------
   function renderSVG(opts) {
     opts = opts || {};
     var theta = opts.theta == null ? 35 : opts.theta;
     var built = build(opts);
     var faces = built.faces, glow = built.glow, labels = built.labels || [];
-    // depth sort: farthest first
     faces.sort(function (a, b) { return faceDepth(b, theta) - faceDepth(a, theta); });
 
-    // bounds
     var mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9, all = faces.concat(glow), i, j, q;
     for (i = 0; i < all.length; i++) for (j = 0; j < all[i].p.length; j++) {
       q = project(all[i].p[j], theta);
       if (q[0] < mnx) mnx = q[0]; if (q[0] > mxx) mxx = q[0];
       if (q[1] < mny) mny = q[1]; if (q[1] > mxy) mxy = q[1];
     }
-    var pad = 40, X0, Y0, W, H;
-    if (opts.box) { X0 = opts.box[0]; Y0 = opts.box[1]; W = opts.box[2]; H = opts.box[3]; }
-    else { X0 = mnx - pad; Y0 = mny - pad; W = (mxx - mnx) + 2 * pad; H = (mxy - mny) + 2 * pad; }
-    var vb = X0.toFixed(1) + ' ' + Y0.toFixed(1) + ' ' + W.toFixed(1) + ' ' + H.toFixed(1);
+    var pad = 40, X0, Y0, Wd, H;
+    if (opts.box) { X0 = opts.box[0]; Y0 = opts.box[1]; Wd = opts.box[2]; H = opts.box[3]; }
+    else { X0 = mnx - pad; Y0 = mny - pad; Wd = (mxx - mnx) + 2 * pad; H = (mxy - mny) + 2 * pad; }
+    var vb = X0.toFixed(1) + ' ' + Y0.toFixed(1) + ' ' + Wd.toFixed(1) + ' ' + H.toFixed(1);
     var pp = function (pts) { return pts.map(function (p) { var s = project(p, theta); return s[0].toFixed(1) + ',' + s[1].toFixed(1); }).join(' '); };
 
     var body = '';
     body += '<defs><filter id="g3" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>'
          + '<radialGradient id="bg3" cx="50%" cy="40%" r="65%"><stop offset="0%" stop-color="rgba(0,60,90,0.20)"/><stop offset="100%" stop-color="rgba(0,0,0,0)"/></radialGradient>'
          + '<radialGradient id="sh3" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="rgba(0,0,0,0.55)"/><stop offset="100%" stop-color="rgba(0,0,0,0)"/></radialGradient></defs>';
-    body += '<rect x="' + X0.toFixed(1) + '" y="' + Y0.toFixed(1) + '" width="' + W.toFixed(1) + '" height="' + H.toFixed(1) + '" fill="url(#bg3)"/>';
-    // ground shadow
+    body += '<rect x="' + X0.toFixed(1) + '" y="' + Y0.toFixed(1) + '" width="' + Wd.toFixed(1) + '" height="' + H.toFixed(1) + '" fill="url(#bg3)"/>';
     var gc = project([CENTER[0], CENTER[1], 0], theta);
     body += '<ellipse cx="' + gc[0].toFixed(1) + '" cy="' + (mxy + pad * 0.2).toFixed(1) + '" rx="' + ((mxx - mnx) * 0.42).toFixed(1) + '" ry="20" fill="url(#sh3)"/>';
-    // glow
     for (i = 0; i < glow.length; i++) body += '<polygon points="' + pp(glow[i].p) + '" fill="' + glow[i].f + '" filter="url(#g3)"/>';
-    // faces
     for (i = 0; i < faces.length; i++) {
       var fc = faces[i], closed = fc.f !== 'none';
       body += '<poly' + (closed ? 'gon' : 'line') + ' points="' + pp(fc.p) + '"' + (fc.cls ? ' class="' + fc.cls + '"' : '')
             + ' fill="' + (closed ? fc.f : 'none') + '" stroke="' + fc.s + '" stroke-width="' + fc.w + '" stroke-linejoin="round" stroke-linecap="round"/>';
     }
-    // room labels + occupancy pulses (upright, drawn on top)
     for (i = 0; i < labels.length; i++) {
       var lb = labels[i], sp = project([lb.x, lb.y, lb.z], theta);
       if (lb.dot) {
-        var dc = lb.st === 'dom' ? '#7dffcd' : lb.st === 'mmwave' ? '#5affbe' : '#7af0ff';
-        body += '<circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="2.4" fill="' + dc + '">'
+        body += '<circle cx="' + sp[0].toFixed(1) + '" cy="' + sp[1].toFixed(1) + '" r="2.4" fill="' + (lb.st === 'dom' ? '#7dffcd' : '#7af0ff') + '">'
               + '<animate attributeName="opacity" values="0.35;1;0.35" dur="2s" repeatCount="indefinite"/></circle>';
       } else {
-        var tc = lb.st === 'dom' ? '#9effd0' : lb.st === 'mmwave' ? '#8fffd4' : lb.st === 'on' ? '#7af0ff' : 'rgba(120,200,225,0.5)';
+        var tc = lb.st === 'dom' ? '#9effd0' : lb.st === 'on' ? '#7af0ff' : 'rgba(120,200,225,0.5)';
         var fs = lb.small ? 6 : (lb.big ? 9 : 7.5);
         body += '<text x="' + sp[0].toFixed(1) + '" y="' + sp[1].toFixed(1) + '" text-anchor="middle" dominant-baseline="middle"'
               + ' font-family="JetBrains Mono, ui-monospace, monospace" font-size="' + fs + '" font-weight="600" letter-spacing="0.8"'
               + ' paint-order="stroke" stroke="#04080c" stroke-width="0.8" stroke-linejoin="round" fill="' + tc + '">' + lb.t + '</text>';
       }
     }
-    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + W.toFixed(0) + '" height="' + H.toFixed(0) + '" viewBox="' + vb + '">' + body + '</svg>';
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + Wd.toFixed(0) + '" height="' + H.toFixed(0) + '" viewBox="' + vb + '">' + body + '</svg>';
   }
 
-  // ---------- a stable viewBox covering the model across all rotations ----------
   function fixedBox(opts) {
     var b = build(opts || {}), all = b.faces.concat(b.glow);
     var mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9, t, i, j, q;
@@ -1345,7 +395,8 @@ const JARVIS3D = (function () {
     return [mnx - pad, mny - pad, (mxx - mnx) + 2 * pad, (mxy - mny) + 2 * pad];
   }
 
-  return { build: build, renderSVG: renderSVG, fixedBox: fixedBox, project: project, dims: { GW: GW, HW: HW, D: D, WALL: WALL, RIDGE: RIDGE } };
+  return { build: build, renderSVG: renderSVG, fixedBox: fixedBox, project: project,
+           dims: { GW: GX1 - GX0, HW: W, D: D, WALL: WALL, RIDGE: RIDGE } };
 })();
 
 class JarvisPanel extends HTMLElement {
@@ -2385,11 +1436,11 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
       const cls = m.role === "user" ? "chat-msg chat-user"
                 : m.role === "error" ? "chat-msg chat-error"
                 : "chat-msg chat-jarvis";
-      const who = m.role === "user" ? "YOU" : m.role === "error" ? "ERROR" : "JARVIS";
+      const who = m.role === "user" ? "YOU" : m.role === "error" ? "ERROR" : "BOZO";
       return `<div class="${cls}"><span class="chat-who">${who}</span><span class="chat-text">${this._esc(m.text)}</span></div>`;
     }).join("");
     const typing = this._chatBusy
-      ? `<div class="chat-msg chat-jarvis chat-typing"><span class="chat-who">JARVIS</span><span class="chat-text">…</span></div>`
+      ? `<div class="chat-msg chat-jarvis chat-typing"><span class="chat-who">BOZO</span><span class="chat-text">…</span></div>`
       : "";
     return rows + typing;
   }
@@ -5125,7 +4176,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     <button class="menu-btn" id="menu-btn" title="Menu" aria-label="Open sidebar">
       <svg viewBox="0 0 24 24"><path d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"/></svg>
     </button>
-    <div class="brand"><img class="brand-logo" src="/jarvis_panel_static/jarvis-logo.png" alt="" onerror="this.style.display='none'"/>J·A·R·V·I·S <span>// v${this._liveData?.version || '—'}</span><span class="status-badge ${this._liveData?.lockdown?.active ? 'alert' : ''}">[ STATUS: ${this._liveData?.lockdown?.active ? 'LOCKDOWN' : 'NOMINAL'} ]</span></div>
+    <div class="brand"><img class="brand-logo" src="/jarvis_panel_static/jarvis-logo.png" alt="" onerror="this.style.display='none'"/>B·O·Z·O <span>// v${this._liveData?.version || '—'}</span><span class="status-badge ${this._liveData?.lockdown?.active ? 'alert' : ''}">[ STATUS: ${this._liveData?.lockdown?.active ? 'LOCKDOWN' : 'NOMINAL'} ]</span></div>
     <div class="greeting"><span id="greeting-text">${this._greeting()}</span>, <b>${this._esc(this._honorific())}</b></div>
     <div class="masthead-right">
       <div class="gsearch" id="gsearch">

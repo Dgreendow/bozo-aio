@@ -376,6 +376,17 @@ async def async_announce(
     if not speakers:
         return False
 
+    # Bozo: presence rules (quiet when a listed person is home or the owner is
+    # away; the exempt room still speaks while the owner is in it). Safety and
+    # direct-reply contexts always pass. Fails open — see bozo.py.
+    try:
+        from . import bozo
+        speakers = bozo.filter_speakers(hass, speakers, context)
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("bozo speaker filter skipped: %s", exc)
+    if not speakers:
+        return False
+
     _LOGGER.debug("JARVIS announce [%s]: %s → %s", context, tts_entity, speakers)
 
     is_piper = "piper" in tts_entity.lower()

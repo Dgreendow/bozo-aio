@@ -320,11 +320,23 @@ def is_area_occupied(hass: HomeAssistant, area_id: str) -> bool:
 
 
 def currently_occupied_areas(hass: HomeAssistant) -> list[str]:
-    """All areas with at least one 'on' presence sensor right now."""
-    return [
+    """All areas with at least one 'on' presence sensor right now.
+
+    Bozo follow-me routing: the owner's own room (from the location sensor,
+    e.g. ESPresense) is listed first, so room-routed announcements play where
+    he actually is rather than wherever a motion sensor happened to fire."""
+    areas = [
         area for area in all_areas_with_presence(hass)
         if is_area_occupied(hass, area)
     ]
+    try:
+        from . import bozo
+        mine = bozo.owner_area(hass)
+        if mine:
+            areas = [mine] + [a for a in areas if a != mine]
+    except Exception:  # noqa: BLE001
+        pass
+    return areas
 
 
 def anyone_home(hass: HomeAssistant) -> bool:

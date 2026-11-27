@@ -1,3 +1,26 @@
+## [9.185.1] — Bozo fork: presence rules, no sleep guessing, interior doors, your house
+
+Changes in this fork (all in one new module, `bozo.py`, plus small hooks):
+
+- **Presence-based quiet mode.** With `bozo_owner_person` set, nothing is spoken
+  while a `bozo_quiet_when_home` person is home or the owner is away — except in
+  an exempt room (`bozo_exempt_locations`, default garage) while the owner's
+  `bozo_location_sensor` says they are in it. Enforced in `tts_helper.async_announce`,
+  the single choke point for spoken announcements. Smoke/CO/water (`hazard`) and
+  direct replies always speak. A `bozo_quiet_entity` switch forces quiet.
+- **No sleep guessing.** The "someone is in a bedroom during quiet hours" inference
+  is off (`bozo_sleep_inference`, default false). An entity you control
+  (`bozo_sleep_entity`) can decide "asleep" instead.
+- **Interior doors never alert.** "Left open" alerts and break-in entry points now
+  ignore interior doors (floor-plan `kind: interior`, `bozo_interior_entities`, or
+  bath/bedroom/closet/… names). Fixes an open bathroom door being treated as a breach.
+- **Follow-me routing.** The owner's room (from the location sensor) is listed first
+  when picking a room speaker.
+- **Bozo.** Panel header, chat label and the persona prompt use `assistant_name`
+  (default "Bozo"). The integration domain stays `jarvis`.
+- **3D house.** The Residence model is a long front-to-back house with a full-width
+  front porch and a detached garage behind (source in `frontend/dev/house3d_bozo.js`).
+
 ## [9.185.0] — Suggestion engine Phase 2d: time-routine minute accuracy & controllable priority
 
 Continuing the automation suggestion-engine cleanup (#40 §7E), making learned
