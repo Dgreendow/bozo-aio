@@ -1106,6 +1106,12 @@ async def ws_get_panel_data(
                 "basement_entrance":    str(_runtime_opt(hass, entry, "basement_entrance", "bulkhead") or "bulkhead"),
                 "home_bedrooms":        _runtime_opt(hass, entry, "home_bedrooms", ""),
                 "home_bathrooms":       _runtime_opt(hass, entry, "home_bathrooms", ""),
+                # Bozo: Command Center camera patrol (see jarvis-panel.js _camPatrolTick)
+                "bozo_cam_cycle":              _runtime_opt(hass, entry, "bozo_cam_cycle", True),
+                "bozo_cam_cycle_seconds":      _runtime_opt(hass, entry, "bozo_cam_cycle_seconds", 15),
+                "bozo_cam_pause_seconds":      _runtime_opt(hass, entry, "bozo_cam_pause_seconds", 120),
+                "bozo_cam_event_hold_seconds": _runtime_opt(hass, entry, "bozo_cam_event_hold_seconds", 45),
+                "bozo_cam_ignore_labels":      _runtime_opt(hass, entry, "bozo_cam_ignore_labels", []),
             },
         }
         connection.send_result(msg["id"], result)

@@ -1,3 +1,16 @@
+## [9.185.2] — Bozo fork: Command Center camera patrol
+
+- **Camera patrol.** The Command Center feed now rotates through your enabled
+  cameras every 15 s while nothing is happening (it used to sit on one camera for
+  hours). Tapping a camera chip pauses patrol for 2 minutes; a camera event still
+  takes over the feed, and patrol carries on from there instead of snapping back
+  to the camera picked hours ago. Re-attaching the stream each hop also un-sticks
+  a frozen feed.
+- New optional config keys: `bozo_cam_cycle` (true), `bozo_cam_cycle_seconds` (15),
+  `bozo_cam_pause_seconds` (120), `bozo_cam_event_hold_seconds` (45, was 25),
+  `bozo_cam_ignore_labels` (e.g. `["dog","cat"]` — events with these labels won't
+  grab the feed).
+
 ## [9.185.1] — Bozo fork: presence rules, no sleep guessing, interior doors, your house
 
 Changes in this fork (all in one new module, `bozo.py`, plus small hooks):

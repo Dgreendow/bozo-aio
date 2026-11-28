@@ -451,6 +451,8 @@ class JarvisPanel extends HTMLElement {
     this._camFocusTimer = null;
     this._camStillTimer = null;
     this._camSubs = [];
+    this._camPatrolTimer = null;   // Bozo: rotates the feed through cameras when idle
+    this._manualPickAt = 0;        // Bozo: when the user last tapped a camera chip
     this._lastCamKey = "";         // entity|token of the attached stream
     this._camMode = "stream";      // stream → still → jarvis (v7.94.0 fallback chain)
     this._camModeByEntity = {};    // remembered resolved mode, skips re-escalation
@@ -545,6 +547,7 @@ class JarvisPanel extends HTMLElement {
     if (this._fetchInterval)    { clearInterval(this._fetchInterval);    this._fetchInterval = null; }
     if (this._camFocusTimer)    { clearTimeout(this._camFocusTimer);     this._camFocusTimer = null; }
     if (this._camStillTimer)    { clearInterval(this._camStillTimer);    this._camStillTimer = null; }
+    if (this._camPatrolTimer)   { clearInterval(this._camPatrolTimer);   this._camPatrolTimer = null; }
     if (this._camWsTimer)       { clearInterval(this._camWsTimer);       this._camWsTimer = null; }
     if (this._camWatchdog)      { clearTimeout(this._camWatchdog);       this._camWatchdog = null; }
     if (this._realtimeTrailing) { clearTimeout(this._realtimeTrailing);  this._realtimeTrailing = null; }
@@ -8142,6 +8145,50 @@ ${this._renderExcludedEntities(d)}
     this._lastCamKey = "";  // a full render replaced the feed node — force re-attach
     this._renderCamSelector();
     this._renderCameraFeed();
+    this._startCamPatrol();
+  }
+
+  // ─── Bozo: camera patrol ────────────────────────────────────────────────
+  // Upstream only changes the feed when an event fires, then snaps back to
+  // whichever camera was last tapped — so an idle feed sat on one camera for
+  // hours. Patrol rotates through the enabled cameras while nothing is
+  // happening, pauses after you tap a camera, and yields to event focus.
+  // Config (all optional): bozo_cam_cycle (true), bozo_cam_cycle_seconds (15),
+  // bozo_cam_pause_seconds (120), bozo_cam_event_hold_seconds (45),
+  // bozo_cam_ignore_labels ([]).
+  _camCfg(key, dflt) {
+    const c = (this._liveData && this._liveData.config) || {};
+    const v = c[key];
+    return (v === undefined || v === null || v === "") ? dflt : v;
+  }
+
+  _camPatrolOn() {
+    const v = this._camCfg("bozo_cam_cycle", true);
+    return !(v === false || String(v).toLowerCase() === "false");
+  }
+
+  _startCamPatrol() {
+    // Idempotent: full re-renders call _setupCameras often, and restarting the
+    // timer each time would mean it never fires.
+    if (this._camPatrolTimer) return;
+    const secs = Math.max(5, Number(this._camCfg("bozo_cam_cycle_seconds", 15)) || 15);
+    this._camPatrolTimer = setInterval(() => this._camPatrolTick(), secs * 1000);
+  }
+
+  _camPatrolTick() {
+    if (!this._camPatrolOn()) return;
+    if (this._currentTab !== "dashboard" || document.hidden) return;
+    if (!this.shadowRoot?.getElementById("cam-feed")) return;
+    if (this._camFocus) return;                       // an event owns the feed
+    const pause = Math.max(0, Number(this._camCfg("bozo_cam_pause_seconds", 120)) || 0) * 1000;
+    if (this._manualPickAt && Date.now() - this._manualPickAt < pause) return;
+    const cams = (this._cams || []).filter(c => c.enabled !== false);
+    if (cams.length < 2) return;
+    const i = cams.findIndex(c => c.entity_id === this._activeCam);
+    this._activeCam = cams[(i + 1) % cams.length].entity_id;
+    this._lastCamKey = "";                            // re-attach (also un-sticks a frozen stream)
+    this._renderCamSelector();
+    this._renderCameraFeed();
   }
 
   _renderCamSelector() {
@@ -10273,6 +10320,7 @@ ${this._renderExcludedEntities(d)}
     if (this._camStillTimer) { clearInterval(this._camStillTimer); this._camStillTimer = null; }
     this._activeCam = entity;
     this._manualCam = entity;
+    this._manualPickAt = Date.now();   // Bozo: pause patrol after a manual pick
     this._camFocus = null;
     // Remember the explicit pick so it survives tab navigation / panel
     // re-creation (#231). Per-browser preference; safe to fail.
@@ -10346,6 +10394,11 @@ ${this._renderExcludedEntities(d)}
   _onCamEvent(data) {
     const entity = data.entity_id;
     if (!entity) return;
+    // Bozo: labels you never want the feed to jump for (e.g. "dog,cat").
+    const ign = this._camCfg("bozo_cam_ignore_labels", []);
+    const ignList = (Array.isArray(ign) ? ign : String(ign).split(","))
+      .map(s => String(s).trim().toLowerCase()).filter(Boolean);
+    if (ignList.includes(String(data.label || "").trim().toLowerCase())) return;
     if (this._camStillTimer) { clearInterval(this._camStillTimer); this._camStillTimer = null; }
     if (!this._cams.find(c => c.entity_id === entity)) this._cams.push({ entity_id: entity, name: entity });
     this._manualCam = this._manualCam || this._activeCam;
@@ -10356,12 +10409,15 @@ ${this._renderExcludedEntities(d)}
     this._renderCameraFeed();
     this._toast(`◉ EVENT · ${entity.split(".").pop()} — camera focused`, "ok");
     if (this._camFocusTimer) clearTimeout(this._camFocusTimer);
+    const holdMs = Math.max(5, Number(this._camCfg("bozo_cam_event_hold_seconds", 45)) || 45) * 1000;
     this._camFocusTimer = setTimeout(() => {
       this._camFocus = null;
-      if (this._manualCam) { this._activeCam = this._manualCam; this._lastCamKey = ""; }
+      // Bozo: with patrol on, carry on rotating from here instead of snapping
+      // back to the camera picked hours ago.
+      if (this._manualCam && !this._camPatrolOn()) { this._activeCam = this._manualCam; this._lastCamKey = ""; }
       this._renderCamSelector();
       this._renderCameraFeed();
-    }, 25000);
+    }, holdMs);
   }
 
   _styles() {
