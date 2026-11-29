@@ -2522,7 +2522,7 @@ def _handle_frigate_event(hass: HomeAssistant, event: Event) -> None:
         _LOGGER.debug("JARVIS: error caching Frigate event: %s", exc)
 
 
-_MOTION_LAST: dict = {}   # camera entity_id -> monotonic time of last fired event
+_MOTION_LAST: dict = {}   # (camera entity_id, label) -> monotonic time of last fired event
 
 
 @callback
@@ -2546,9 +2546,11 @@ def _handle_motion_state(hass: HomeAssistant, event: Event) -> None:
         camera, label = hit
         import time
         now = time.monotonic()
-        if now - _MOTION_LAST.get(camera, 0.0) < 8.0:   # person+motion sensors fire together
+        # De-dupe per (camera, label): a repeat of the same detection within 8 s is
+        # noise, but "person" right after "motion" is new information.
+        if now - _MOTION_LAST.get((camera, label), 0.0) < 8.0:
             return
-        _MOTION_LAST[camera] = now
+        _MOTION_LAST[(camera, label)] = now
         hass.bus.async_fire("jarvis_camera_event", {
             "entity_id": camera,
             "source": "motion_sensor",

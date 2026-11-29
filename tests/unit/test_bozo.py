@@ -231,3 +231,49 @@ def test_motion_target_uses_config_map(load, monkeypatch):
     b.reset_motion_cache()
     assert b.motion_target(_hass(), "binary_sensor.front_pir") == ("camera.front", "motion")
     assert b.motion_target(_hass(), "binary_sensor.unrelated") is None
+
+
+def test_real_eufy_sdk_layout_name_matching(load, monkeypatch):
+    """Dave's actual setup: eufy_sdk sensors live on separate devices from the
+    cameras, with names like backyard_motion for camera.backyard_2."""
+    b = _setup(load, monkeypatch)
+    eufy_cams = ["camera.backdoor_doorbell", "camera.backyard_2", "camera.front_yard_2",
+                 "camera.garage_3", "camera.hot_swap", "camera.kitchen", "camera.living_room_2"]
+    rows = [(c, f"dev_{c}", "", "eufy_sdk") for c in eufy_cams]
+    rows += [("camera.driveway_2", "dev_fr", "", "frigate")]
+    sensors = [
+        "binary_sensor.backdoor_doorbell_motion", "binary_sensor.backdoor_doorbell_person",
+        "binary_sensor.backyard_motion", "binary_sensor.backyard_person",
+        "binary_sensor.front_yard_person", "binary_sensor.garage_motion_2",
+        "binary_sensor.garage_person", "binary_sensor.kitchen_person",
+        "binary_sensor.living_room_motion", "binary_sensor.hot_swap_person",
+        "binary_sensor.security_system_backdoor_doorbell_ringing",
+        "binary_sensor.security_system_backdoor_doorbell_package",
+    ]
+    noise = [  # eufy_sdk sensors that are NOT detections
+        "binary_sensor.backyard_streaming", "binary_sensor.backyard_charging",
+        "binary_sensor.backyard_solar_connected24h", "binary_sensor.kitchen_streaming",
+        "binary_sensor.backdoor_doorbell_chime_switch",
+        "binary_sensor.security_system_backdoor_doorbell_connectivity",
+        "binary_sensor.security_system_backdoor_doorbell_high_compression_encoding",
+        "binary_sensor.security_system_kitchen_alarm", "binary_sensor.server_eufy_homebase2_alarm",
+    ]
+    rows += [(s, f"dev_s_{s}", "", "eufy_sdk") for s in sensors + noise]
+    # a different integration's presence sensor in the garage must NOT trigger the eufy cam
+    rows += [("binary_sensor.garage_presence_zone", "dev_esp", "occupancy", "esphome"),
+             ("binary_sensor.garage_motion_other", "dev_esp", "motion", "esphome")]
+
+    m = b.match_motion_sensors(eufy_cams, rows)
+    assert m["binary_sensor.backyard_motion"] == ("camera.backyard_2", "motion")
+    assert m["binary_sensor.backyard_person"] == ("camera.backyard_2", "person")
+    assert m["binary_sensor.front_yard_person"] == ("camera.front_yard_2", "person")
+    assert m["binary_sensor.garage_motion_2"] == ("camera.garage_3", "motion")
+    assert m["binary_sensor.garage_person"] == ("camera.garage_3", "person")
+    assert m["binary_sensor.kitchen_person"] == ("camera.kitchen", "person")
+    assert m["binary_sensor.living_room_motion"] == ("camera.living_room_2", "motion")
+    assert m["binary_sensor.hot_swap_person"] == ("camera.hot_swap", "person")
+    assert m["binary_sensor.backdoor_doorbell_person"] == ("camera.backdoor_doorbell", "person")
+    assert m["binary_sensor.security_system_backdoor_doorbell_ringing"] == ("camera.backdoor_doorbell", "doorbell")
+    assert m["binary_sensor.security_system_backdoor_doorbell_package"] == ("camera.backdoor_doorbell", "package")
+    for n in noise + ["binary_sensor.garage_presence_zone", "binary_sensor.garage_motion_other"]:
+        assert n not in m, n

@@ -1,3 +1,14 @@
+## [9.185.5] — Bozo fork: match eufy detection sensors to their cameras
+
+- eufy keeps detection sensors on separate devices from the cameras
+  (`binary_sensor.backyard_motion` for `camera.backyard_2`,
+  `security_system_backdoor_doorbell_ringing` for the doorbell). Sensors are now
+  matched by name within the same integration when they don't share a device.
+- Non-detection sensors (streaming, charging, solar, connectivity, encoding,
+  chime, alarm) are never treated as events, even on the doorbell.
+- Event de-dupe is per camera *and* label, so a `person` detection right after
+  `motion` is no longer swallowed.
+
 ## [9.185.4] — Bozo fork: recognise the `eufy_sdk` integration
 
 - Event-only cameras now treat both `eufy_security` and `eufy_sdk` cameras as

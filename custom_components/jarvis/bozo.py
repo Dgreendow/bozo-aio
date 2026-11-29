@@ -343,8 +343,10 @@ _DETECT_WORDS = (
 # ("ring", "car", "cat") must be whole tokens so "spring" isn't a doorbell.
 _SUBSTRING_OK = frozenset({"person", "vehicle", "package", "doorbell", "motion"})
 # ...but not these, even if a camera device has them.
-_NOT_DETECT = ("sound", "crying", "battery", "charging", "connected", "low",
-               "tamper", "wifi", "update", "online", "lock", "enabled")
+_NOT_DETECT = ("sound", "crying", "battery", "charging", "connected", "connected24h",
+               "connectivity", "streaming", "encoding", "compression", "chime", "solar",
+               "switch", "alarm", "low", "tamper", "wifi", "update", "online", "lock",
+               "enabled")
 
 
 def label_for_sensor(entity_id: str, device_class: str = "") -> Optional[str]:
@@ -362,26 +364,57 @@ def label_for_sensor(entity_id: str, device_class: str = "") -> Optional[str]:
     return None
 
 
+def _base_name(entity_id: str) -> str:
+    """'camera.backyard_2' -> 'backyard' (HA appends _2/_3 on name clashes)."""
+    return re.sub(r"_\d+$", "", str(entity_id).lower().split(".", 1)[-1])
+
+
 def match_motion_sensors(event_only: Iterable[str], rows: Iterable[tuple],
                          explicit: Optional[dict] = None) -> dict:
     """{sensor_entity_id: (camera_entity_id, label)}.
 
-    ``rows`` are (entity_id, device_id, device_class) for every registry entity;
-    a sensor belongs to a camera when they share a device. ``explicit`` entries
-    ({sensor: camera}) always win. Pure (no HA)."""
+    ``rows`` are (entity_id, device_id, device_class[, platform]) for every
+    registry entity. A detection sensor belongs to an event-only camera when they
+    share a device; failing that, when (platform known) it is from the same
+    integration and its name starts with the camera's name — eufy keeps the
+    sensors on separate devices ("backyard_motion" for camera.backyard_2, and
+    "security_system_backdoor_doorbell_ringing" for the doorbell). ``explicit``
+    entries ({sensor: camera}) always win. Pure (no HA)."""
     event_only = {str(c).lower() for c in event_only}
-    rows = [(str(e).lower(), d, dc) for e, d, dc in rows]
-    cam_device = {e: d for e, d, _ in rows if e in event_only and d}
+    norm = []
+    for r in rows:
+        e, d, dc = str(r[0]).lower(), r[1], r[2]
+        p = str(r[3]).lower() if len(r) > 3 and r[3] else ""
+        norm.append((e, d, dc, p))
+    cam_device = {e: d for e, d, _, _ in norm if e in event_only and d}
+    cam_platform = {e: p for e, _, _, p in norm if e in event_only and p}
+    other_cam_devices = {d for e, d, _, _ in norm
+                         if e.startswith("camera.") and e not in event_only and d}
     by_device: dict = {}
     for cam, dev in cam_device.items():
         by_device.setdefault(dev, []).append(cam)
+    bases = sorted(((_base_name(c), c) for c in event_only), key=lambda x: -len(x[0]))
     out: dict = {}
-    for eid, dev, dclass in rows:
-        if not eid.startswith("binary_sensor.") or dev not in by_device:
+    for eid, dev, dclass, plat in norm:
+        if not eid.startswith("binary_sensor."):
             continue
-        label = label_for_sensor(eid, dclass)
-        if label:
-            out[eid] = (by_device[dev][0], label)
+        if dev in by_device:
+            label = label_for_sensor(eid, dclass)
+            if label:
+                out[eid] = (by_device[dev][0], label)
+            continue
+        if not plat or dev in other_cam_devices:
+            continue
+        label = label_for_sensor(eid, "")        # name only — never device_class here
+        if not label:
+            continue
+        sname = eid.split(".", 1)[1]
+        if sname.startswith("security_system_"):
+            sname = sname[len("security_system_"):]
+        for base, cam in bases:
+            if base and sname.startswith(base + "_") and cam_platform.get(cam) == plat:
+                out[eid] = (cam, label)
+                break
     for sensor, cam in (explicit or {}).items():
         sensor, cam = str(sensor).lower(), str(cam).lower()
         out[sensor] = (cam, label_for_sensor(sensor) or "motion")
@@ -442,7 +475,7 @@ def motion_target(hass, sensor_entity_id: str) -> Optional[tuple[str, str]]:
         if now - _MOTION_CACHE["at"] > 120:
             rows = []
             try:
-                rows = [(e, d, dc) for e, d, dc, _p in _registry_rows(hass)]
+                rows = _registry_rows(hass)
             except Exception:  # noqa: BLE001
                 pass
             _MOTION_CACHE["map"] = match_motion_sensors(
