@@ -1,3 +1,8 @@
+## [9.185.4] — Bozo fork: recognise the `eufy_sdk` integration
+
+- Event-only cameras now treat both `eufy_security` and `eufy_sdk` cameras as
+  battery/Wi-Fi cameras by default (the eufy integration's domain name varies).
+
 ## [9.185.3] — Bozo fork: event-only (eufy / battery) cameras
 
 - **Event-only cameras.** Battery/Wi-Fi cameras that don't stream (eufy) are no

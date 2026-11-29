@@ -323,7 +323,7 @@ def is_interior(hass, entity_id: str) -> bool:
 #
 #   bozo_cam_event_only            []     camera entity_ids that are event-only
 #   bozo_cam_event_only_auto       true   also treat every camera from the
-#   bozo_cam_event_only_platforms  ["eufy_security"]   platforms below as such
+#   bozo_cam_event_only_platforms  ["eufy_security", "eufy_sdk"]   platforms below as such
 #   bozo_cam_always_live           []     camera entity_ids to exempt from both
 #   bozo_cam_motion_map            {}     {"binary_sensor.x": "camera.y"} explicit
 #                                         (otherwise: sensors on the camera's device)
@@ -417,7 +417,7 @@ def event_only_cameras(hass) -> set[str]:
         auto: set[str] = set()
         if _cfg("bozo_cam_event_only_auto", True):
             platforms = {p.lower() for p in
-                         (_as_list(_cfg("bozo_cam_event_only_platforms", ["eufy_security"])) or ["eufy_security"])}
+                         (_as_list(_cfg("bozo_cam_event_only_platforms", ["eufy_security", "eufy_sdk"])) or ["eufy_security", "eufy_sdk"])}
             try:
                 for eid, _dev, _dc, platform in _registry_rows(hass):
                     if eid.startswith("camera.") and platform.lower() in platforms:
