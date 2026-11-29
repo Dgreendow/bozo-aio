@@ -311,3 +311,149 @@ def is_interior(hass, entity_id: str) -> bool:
     except Exception as exc:  # noqa: BLE001
         _LOGGER.debug("bozo is_interior failed open: %s", exc)
         return False
+
+
+# ─── event-only cameras (battery / Wi-Fi cams that don't stream) ─────────────
+#
+# Eufy-style cameras sleep between events: a live stream is a black screen and
+# wakes the battery. Treat them as "event-only": never part of the Command
+# Center patrol, shown as a snapshot when they detect something, and their
+# motion/person/pet sensors drive the same ``jarvis_camera_event`` the panel
+# already focuses on for Frigate and Nest.
+#
+#   bozo_cam_event_only            []     camera entity_ids that are event-only
+#   bozo_cam_event_only_auto       true   also treat every camera from the
+#   bozo_cam_event_only_platforms  ["eufy_security"]   platforms below as such
+#   bozo_cam_always_live           []     camera entity_ids to exempt from both
+#   bozo_cam_motion_map            {}     {"binary_sensor.x": "camera.y"} explicit
+#                                         (otherwise: sensors on the camera's device)
+
+# Words in a binary_sensor entity_id that mean "something was detected", mapped
+# to the label shown on the panel (and matched by bozo_cam_ignore_labels).
+_DETECT_WORDS = (
+    ("person", "person"), ("human", "person"), ("people", "person"),
+    ("vehicle", "vehicle"), ("car", "vehicle"),
+    ("package", "package"),
+    ("doorbell", "doorbell"), ("ringing", "doorbell"), ("ring", "doorbell"),
+    ("dog", "dog"), ("cat", "cat"), ("pet", "pet"),
+    ("motion", "motion"),
+)
+# Only these may match inside a longer word ("person_detected" → tokens already
+# split it; this catches run-together names like "motiondetected"). Short words
+# ("ring", "car", "cat") must be whole tokens so "spring" isn't a doorbell.
+_SUBSTRING_OK = frozenset({"person", "vehicle", "package", "doorbell", "motion"})
+# ...but not these, even if a camera device has them.
+_NOT_DETECT = ("sound", "crying", "battery", "charging", "connected", "low",
+               "tamper", "wifi", "update", "online", "lock", "enabled")
+
+
+def label_for_sensor(entity_id: str, device_class: str = "") -> Optional[str]:
+    """Detection label for a binary_sensor on a camera device, or None if it
+    isn't a detection sensor. Pure (no HA)."""
+    name = str(entity_id or "").lower().split(".", 1)[-1]
+    tokens = re.split(r"[^a-z0-9]+", name)
+    if any(t in _NOT_DETECT for t in tokens):
+        return None
+    for word, label in _DETECT_WORDS:
+        if word in tokens or (word in _SUBSTRING_OK and word in name):
+            return label
+    if str(device_class or "").lower() in ("motion", "occupancy", "moving"):
+        return "motion"
+    return None
+
+
+def match_motion_sensors(event_only: Iterable[str], rows: Iterable[tuple],
+                         explicit: Optional[dict] = None) -> dict:
+    """{sensor_entity_id: (camera_entity_id, label)}.
+
+    ``rows`` are (entity_id, device_id, device_class) for every registry entity;
+    a sensor belongs to a camera when they share a device. ``explicit`` entries
+    ({sensor: camera}) always win. Pure (no HA)."""
+    event_only = {str(c).lower() for c in event_only}
+    rows = [(str(e).lower(), d, dc) for e, d, dc in rows]
+    cam_device = {e: d for e, d, _ in rows if e in event_only and d}
+    by_device: dict = {}
+    for cam, dev in cam_device.items():
+        by_device.setdefault(dev, []).append(cam)
+    out: dict = {}
+    for eid, dev, dclass in rows:
+        if not eid.startswith("binary_sensor.") or dev not in by_device:
+            continue
+        label = label_for_sensor(eid, dclass)
+        if label:
+            out[eid] = (by_device[dev][0], label)
+    for sensor, cam in (explicit or {}).items():
+        sensor, cam = str(sensor).lower(), str(cam).lower()
+        out[sensor] = (cam, label_for_sensor(sensor) or "motion")
+    return out
+
+
+def _as_map(value: Any) -> dict:
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str) and value.strip().startswith("{"):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:  # noqa: BLE001
+            return {}
+    return {}
+
+
+def _registry_rows(hass) -> list[tuple]:
+    from homeassistant.helpers import entity_registry as er
+    rows = []
+    for ent in er.async_get(hass).entities.values():
+        dclass = getattr(ent, "device_class", None) or getattr(ent, "original_device_class", None) or ""
+        rows.append((ent.entity_id, ent.device_id, dclass, getattr(ent, "platform", "") or ""))
+    return rows
+
+
+def event_only_cameras(hass) -> set[str]:
+    """Camera entity_ids that should never stream, only show on events."""
+    try:
+        explicit = {x.lower() for x in _as_list(_cfg("bozo_cam_event_only", []))}
+        exempt = {x.lower() for x in _as_list(_cfg("bozo_cam_always_live", []))}
+        auto: set[str] = set()
+        if _cfg("bozo_cam_event_only_auto", True):
+            platforms = {p.lower() for p in
+                         (_as_list(_cfg("bozo_cam_event_only_platforms", ["eufy_security"])) or ["eufy_security"])}
+            try:
+                for eid, _dev, _dc, platform in _registry_rows(hass):
+                    if eid.startswith("camera.") and platform.lower() in platforms:
+                        auto.add(eid.lower())
+            except Exception as exc:  # noqa: BLE001 - no registry (tests) → explicit only
+                _LOGGER.debug("bozo event_only registry scan skipped: %s", exc)
+        return (explicit | auto) - exempt
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("bozo event_only_cameras failed open: %s", exc)
+        return set()
+
+
+_MOTION_CACHE: dict = {"at": 0.0, "map": {}}
+
+
+def motion_target(hass, sensor_entity_id: str) -> Optional[tuple[str, str]]:
+    """(camera_entity_id, label) if this binary_sensor is a detection sensor for
+    an event-only camera, else None. Cached ~2 min (it's called per state change)."""
+    import time
+    try:
+        now = time.monotonic()
+        if now - _MOTION_CACHE["at"] > 120:
+            rows = []
+            try:
+                rows = [(e, d, dc) for e, d, dc, _p in _registry_rows(hass)]
+            except Exception:  # noqa: BLE001
+                pass
+            _MOTION_CACHE["map"] = match_motion_sensors(
+                event_only_cameras(hass), rows, _as_map(_cfg("bozo_cam_motion_map", {})))
+            _MOTION_CACHE["at"] = now
+        return _MOTION_CACHE["map"].get(str(sensor_entity_id).lower())
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("bozo motion_target failed open: %s", exc)
+        return None
+
+
+def reset_motion_cache() -> None:
+    _MOTION_CACHE["at"] = 0.0
+    _MOTION_CACHE["map"] = {}

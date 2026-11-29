@@ -174,3 +174,60 @@ def test_non_door_entities_are_never_interior(load, monkeypatch):
 def test_assistant_name_defaults_to_bozo_and_is_configurable(load, monkeypatch):
     assert _setup(load, monkeypatch).assistant_name() == "Bozo"
     assert _setup(load, monkeypatch, assistant_name="Jeeves").assistant_name() == "Jeeves"
+
+
+# ── event-only (battery / eufy) cameras ──────────────────────────────────────
+
+def test_detection_sensor_labels(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    f = b.label_for_sensor
+    assert f("binary_sensor.front_door_person_detected") == "person"
+    assert f("binary_sensor.front_door_motion_detected") == "motion"
+    assert f("binary_sensor.yard_pet_detected") == "pet"
+    assert f("binary_sensor.driveway_vehicle_detected") == "vehicle"
+    assert f("binary_sensor.doorbell_ringing") == "doorbell"
+    assert f("binary_sensor.cam_thing", "motion") == "motion"      # device_class fallback
+    # not detections
+    assert f("binary_sensor.yard_sound_detected") is None
+    assert f("binary_sensor.yard_crying_detected") is None
+    assert f("binary_sensor.yard_battery_low") is None
+    assert f("binary_sensor.spring_light") is None                 # "ring" inside a word
+
+
+def test_match_motion_sensors_by_shared_device(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    rows = [
+        ("camera.front", "devA", ""),
+        ("binary_sensor.front_person_detected", "devA", ""),
+        ("binary_sensor.front_motion_detected", "devA", ""),
+        ("binary_sensor.front_battery_low", "devA", ""),            # same device, not a detection
+        ("binary_sensor.back_motion_detected", "devB", ""),         # different device
+        ("camera.back", "devB", ""),
+    ]
+    m = b.match_motion_sensors({"camera.front"}, rows)
+    assert m == {
+        "binary_sensor.front_person_detected": ("camera.front", "person"),
+        "binary_sensor.front_motion_detected": ("camera.front", "motion"),
+    }
+
+
+def test_explicit_motion_map_wins(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    m = b.match_motion_sensors(set(), [], {"binary_sensor.garage_pir": "camera.garage"})
+    assert m == {"binary_sensor.garage_pir": ("camera.garage", "motion")}
+
+
+def test_event_only_explicit_and_exempt(load, monkeypatch):
+    b = _setup(load, monkeypatch,
+               bozo_cam_event_only=["camera.front", "camera.side"],
+               bozo_cam_always_live=["camera.side"])
+    assert b.event_only_cameras(_hass()) == {"camera.front"}
+
+
+def test_motion_target_uses_config_map(load, monkeypatch):
+    b = _setup(load, monkeypatch,
+               bozo_cam_event_only=["camera.front"],
+               bozo_cam_motion_map={"binary_sensor.front_pir": "camera.front"})
+    b.reset_motion_cache()
+    assert b.motion_target(_hass(), "binary_sensor.front_pir") == ("camera.front", "motion")
+    assert b.motion_target(_hass(), "binary_sensor.unrelated") is None

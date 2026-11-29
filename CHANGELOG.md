@@ -1,3 +1,18 @@
+## [9.185.3] — Bozo fork: event-only (eufy / battery) cameras
+
+- **Event-only cameras.** Battery/Wi-Fi cameras that don't stream (eufy) are no
+  longer part of the Command Center rotation, so no more black screens. When one
+  detects something it takes over the feed as a **snapshot** (re-fetched at 3 s,
+  8 s and 15 s while the camera wakes), then patrol carries on.
+- Detection comes from the camera's own binary sensors (person / motion / pet /
+  vehicle / doorbell), found automatically through the device registry and
+  bridged into the existing `jarvis_camera_event`. Cameras from the `eufy_security`
+  integration are treated as event-only automatically.
+- New optional config keys: `bozo_cam_event_only`, `bozo_cam_event_only_auto`,
+  `bozo_cam_event_only_platforms`, `bozo_cam_always_live`, `bozo_cam_motion_map`.
+- Combine with `bozo_cam_ignore_labels` (e.g. `["dog","pet"]`) so pet detections
+  don't take over the screen.
+
 ## [9.185.2] — Bozo fork: Command Center camera patrol
 
 - **Camera patrol.** The Command Center feed now rotates through your enabled

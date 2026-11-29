@@ -451,6 +451,7 @@ class JarvisPanel extends HTMLElement {
     this._camFocusTimer = null;
     this._camStillTimer = null;
     this._camSubs = [];
+    this._camSnapTimers = [];      // Bozo: refresh timers for event-only (snapshot) cameras
     this._camPatrolTimer = null;   // Bozo: rotates the feed through cameras when idle
     this._manualPickAt = 0;        // Bozo: when the user last tapped a camera chip
     this._lastCamKey = "";         // entity|token of the attached stream
@@ -548,6 +549,7 @@ class JarvisPanel extends HTMLElement {
     if (this._camFocusTimer)    { clearTimeout(this._camFocusTimer);     this._camFocusTimer = null; }
     if (this._camStillTimer)    { clearInterval(this._camStillTimer);    this._camStillTimer = null; }
     if (this._camPatrolTimer)   { clearInterval(this._camPatrolTimer);   this._camPatrolTimer = null; }
+    this._clearSnapTimers();
     if (this._camWsTimer)       { clearInterval(this._camWsTimer);       this._camWsTimer = null; }
     if (this._camWatchdog)      { clearTimeout(this._camWatchdog);       this._camWatchdog = null; }
     if (this._realtimeTrailing) { clearTimeout(this._realtimeTrailing);  this._realtimeTrailing = null; }
@@ -8142,6 +8144,12 @@ ${this._renderExcludedEntities(d)}
       this._activeCam = remembered ? stored : this._cams[0].entity_id;
       this._manualCam = this._activeCam;
     }
+    // Bozo: never rest on an event-only (battery) camera — it has nothing live
+    // to show. Start on a live one; event-only cams appear when they detect.
+    if (!this._camFocus && this._isEventOnly(this._activeCam)) {
+      const live = this._cams.find(c => !this._isEventOnly(c.entity_id));
+      if (live) { this._activeCam = live.entity_id; this._manualCam = live.entity_id; }
+    }
     this._lastCamKey = "";  // a full render replaced the feed node — force re-attach
     this._renderCamSelector();
     this._renderCameraFeed();
@@ -8160,6 +8168,60 @@ ${this._renderExcludedEntities(d)}
     const c = (this._liveData && this._liveData.config) || {};
     const v = c[key];
     return (v === undefined || v === null || v === "") ? dflt : v;
+  }
+
+  // Battery / Wi-Fi cameras (eufy…) that don't stream: the backend lists them in
+  // bozo_cam_event_only. They're skipped by patrol and shown as snapshots.
+  _isEventOnly(entity) {
+    const l = this._camCfg("bozo_cam_event_only", []);
+    return Array.isArray(l) && !!entity && l.map(s => String(s).toLowerCase()).includes(String(entity).toLowerCase());
+  }
+
+  _clearSnapTimers() {
+    (this._camSnapTimers || []).forEach(t => clearTimeout(t));
+    this._camSnapTimers = [];
+  }
+
+  // Snapshot view for an event-only camera: no MJPEG (black screen, and it
+  // wakes the battery). Fetch the camera's still, then re-fetch a few times —
+  // a sleeping camera needs a moment to wake and publish a fresh frame.
+  _renderSnapshotFeed(entity, feed, stateEl, stripEl) {
+    const src = this._camSource(entity);
+    const tok = this._camToken(src);
+    const key = "snap|" + entity + "|" + src + "|" + (tok || "");
+    if (key !== this._lastCamKey) {
+      this._lastCamKey = key;
+      this._camMode = "snapshot";
+      this._clearSnapTimers();
+      if (this._camWsTimer) { clearInterval(this._camWsTimer); this._camWsTimer = null; }
+      if (this._camStillTimer) { clearInterval(this._camStillTimer); this._camStillTimer = null; }
+      if (this._camWatchdog) { clearTimeout(this._camWatchdog); this._camWatchdog = null; }
+      feed.querySelector(".cam-none")?.remove();
+      let img = feed.querySelector("img");
+      if (!img) { img = document.createElement("img"); feed.prepend(img); }
+      img.style.display = "";
+      img.onerror = () => {
+        let d = feed.querySelector(".cam-none");
+        if (!d) { d = document.createElement("div"); d.className = "cam-none"; feed.appendChild(d); }
+        d.textContent = "NO SNAPSHOT YET";
+      };
+      img.onload = () => { feed.querySelector(".cam-none")?.remove(); img.style.display = ""; };
+      const load = () => {
+        img.src = `/api/camera_proxy/${src}?token=${encodeURIComponent(tok || "")}&_=${Date.now()}`;
+      };
+      load();
+      [3000, 8000, 15000].forEach(ms => this._camSnapTimers.push(setTimeout(() => {
+        if (this._activeCam === entity && this._camMode === "snapshot") load();
+      }, ms)));
+    }
+    if (stateEl && !(this._camFocus && this._camFocus.entity === entity)) {
+      stateEl.textContent = "◉ SNAPSHOT"; stateEl.style.color = "var(--amber, var(--green))";
+    }
+    if (stripEl) {
+      const lbl = this._camFocus && this._camFocus.entity === entity
+        ? (this._camFocus.label || "EVENT").toUpperCase() : "LAST SNAPSHOT";
+      stripEl.innerHTML = `<span>SRC <b>${this._esc(this._camName(entity))}</b></span><span>SNAPSHOT</span><span>TARGET <b>${this._esc(lbl)}</b></span>`;
+    }
   }
 
   _camPatrolOn() {
@@ -8182,8 +8244,9 @@ ${this._renderExcludedEntities(d)}
     if (this._camFocus) return;                       // an event owns the feed
     const pause = Math.max(0, Number(this._camCfg("bozo_cam_pause_seconds", 120)) || 0) * 1000;
     if (this._manualPickAt && Date.now() - this._manualPickAt < pause) return;
-    const cams = (this._cams || []).filter(c => c.enabled !== false);
-    if (cams.length < 2) return;
+    // event-only (battery) cameras never join the rotation — nothing live to show
+    const cams = (this._cams || []).filter(c => c.enabled !== false && !this._isEventOnly(c.entity_id));
+    if (cams.length < 2 && !(cams.length === 1 && this._isEventOnly(this._activeCam))) return;
     const i = cams.findIndex(c => c.entity_id === this._activeCam);
     this._activeCam = cams[(i + 1) % cams.length].entity_id;
     this._lastCamKey = "";                            // re-attach (also un-sticks a frozen stream)
@@ -8258,6 +8321,9 @@ ${this._renderExcludedEntities(d)}
       foc?.remove();
       if (stateEl) { stateEl.textContent = "◉ LIVE"; stateEl.style.color = "var(--green)"; }
     }
+
+    // Bozo: event-only (battery/Wi-Fi) cameras show a snapshot, never a stream.
+    if (this._isEventOnly(entity)) { this._renderSnapshotFeed(entity, feed, stateEl, stripEl); return; }
 
     // live MJPEG via HA's camera proxy; only (re)attach when entity, source,
     // or token changes. src = the frame source (override-aware, v7.94.0).

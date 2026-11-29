@@ -122,6 +122,15 @@ def _entry_opt(entry, key: str, default=None):
     return jarvis_config.runtime_get(None, entry, key, default)
 
 
+def _bozo_event_only(hass: HomeAssistant) -> list:
+    """Bozo: cameras the Command Center shows as snapshots on events only."""
+    try:
+        from . import bozo
+        return sorted(bozo.event_only_cameras(hass))
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def _runtime_opt(hass: HomeAssistant, entry, key: str, default=None):
     """Runtime-aware config read via the canonical resolver (runtime_config →
     config.json → options → data → default)."""
@@ -1112,6 +1121,7 @@ async def ws_get_panel_data(
                 "bozo_cam_pause_seconds":      _runtime_opt(hass, entry, "bozo_cam_pause_seconds", 120),
                 "bozo_cam_event_hold_seconds": _runtime_opt(hass, entry, "bozo_cam_event_hold_seconds", 45),
                 "bozo_cam_ignore_labels":      _runtime_opt(hass, entry, "bozo_cam_ignore_labels", []),
+                "bozo_cam_event_only":         _bozo_event_only(hass),
             },
         }
         connection.send_result(msg["id"], result)

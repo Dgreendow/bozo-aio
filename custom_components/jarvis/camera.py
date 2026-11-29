@@ -2522,6 +2522,43 @@ def _handle_frigate_event(hass: HomeAssistant, event: Event) -> None:
         _LOGGER.debug("JARVIS: error caching Frigate event: %s", exc)
 
 
+_MOTION_LAST: dict = {}   # camera entity_id -> monotonic time of last fired event
+
+
+@callback
+def _handle_motion_state(hass: HomeAssistant, event: Event) -> None:
+    """Bozo: battery/Wi-Fi cameras (eufy…) don't push Frigate/Nest events. When a
+    detection sensor on one of them turns on, fire the same ``jarvis_camera_event``
+    so the Command Center focuses it (as a snapshot — see bozo.event_only_cameras)."""
+    try:
+        data = event.data
+        entity_id = str(data.get("entity_id") or "")
+        if not entity_id.startswith("binary_sensor."):
+            return
+        new = data.get("new_state")
+        old = data.get("old_state")
+        if new is None or new.state != "on" or (old is not None and old.state == "on"):
+            return
+        from . import bozo
+        hit = bozo.motion_target(hass, entity_id)
+        if not hit:
+            return
+        camera, label = hit
+        import time
+        now = time.monotonic()
+        if now - _MOTION_LAST.get(camera, 0.0) < 8.0:   # person+motion sensors fire together
+            return
+        _MOTION_LAST[camera] = now
+        hass.bus.async_fire("jarvis_camera_event", {
+            "entity_id": camera,
+            "source": "motion_sensor",
+            "label": label,
+            "confidence": None,
+        })
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("JARVIS: bozo motion bridge error: %s", exc)
+
+
 def register_event_listeners(hass: HomeAssistant) -> list:
     """
     Register HA event listeners that populate _EVENT_CACHE for
@@ -2555,6 +2592,16 @@ def register_event_listeners(hass: HomeAssistant) -> list:
         unsubs.append(hass.bus.async_listen("frigate_event", _frigate_listener))
     except Exception as exc:
         _LOGGER.debug("JARVIS: could not subscribe to frigate_event: %s", exc)
+
+    # Bozo: detection sensors on event-only (eufy-style) cameras → camera events.
+    @callback
+    def _motion_listener(e: Event) -> None:
+        _handle_motion_state(hass, e)
+
+    try:
+        unsubs.append(hass.bus.async_listen("state_changed", _motion_listener))
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("JARVIS: could not subscribe bozo motion bridge: %s", exc)
 
     # Learn from what the cameras see: turn each jarvis_camera_event (the
     # semantic Frigate/Nest detection above) into a normalised, de-duped,
