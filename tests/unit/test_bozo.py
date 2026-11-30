@@ -277,3 +277,11 @@ def test_real_eufy_sdk_layout_name_matching(load, monkeypatch):
     assert m["binary_sensor.security_system_backdoor_doorbell_package"] == ("camera.backdoor_doorbell", "package")
     for n in noise + ["binary_sensor.garage_presence_zone", "binary_sensor.garage_motion_other"]:
         assert n not in m, n
+
+
+def test_in_bedroom_presence_sensor_is_not_a_sleep_signal(load, monkeypatch):
+    load("bozo")
+    bio = load("biometrics")
+    assert bio._classify("binary_sensor.dave_in_bedroom_bayesian",
+                         "Dave in Bedroom Bayesian", "", "occupancy") is None
+    assert bio._classify("binary_sensor.dave_in_bed", "Dave in bed", "", "") == "sleep_state"

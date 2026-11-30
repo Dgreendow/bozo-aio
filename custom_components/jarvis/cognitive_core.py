@@ -641,12 +641,22 @@ class SafetyManager:
         from . import outdoor
         out = []
         bedroom_areas = self.config.get("bedroom_areas", []) if sleeping else []
+        try:  # Bozo: honour excluded_entities (derived/Bayesian presence sensors etc.)
+            from .entity_filter import is_excluded as _bozo_excluded
+        except Exception:  # noqa: BLE001
+            _bozo_excluded = None
         for state in self.hass.states.async_all("binary_sensor"):
             if state.attributes.get("device_class", "") not in ("motion", "occupancy", "presence"):
                 continue
             if state.state != "on":
                 continue
             eid = state.entity_id
+            if _bozo_excluded is not None:
+                try:
+                    if _bozo_excluded(self.hass, eid):
+                        continue
+                except Exception:  # noqa: BLE001
+                    pass
             fname = (state.attributes.get("friendly_name") or "")
             # Outdoor motion never seeds or spreads an *indoor* intrusion — that
             # is the outdoor filter's job to surface (if notable), not ours.
@@ -681,6 +691,12 @@ class SafetyManager:
             if st.attributes.get("device_class") not in (
                     "occupancy", "motion", "presence", None):
                 continue
+            try:  # Bozo: honour excluded_entities
+                from .entity_filter import is_excluded as _bx
+                if _bx(self.hass, st.entity_id):
+                    continue
+            except Exception:  # noqa: BLE001
+                pass
             if indoor_only and outdoor.is_outdoor(self.hass, st.entity_id, fname):
                 continue
             # derive a camera entity from the sensor slug, e.g.

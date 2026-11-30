@@ -71,6 +71,9 @@ def is_enabled() -> bool:
 
 def _classify(entity_id: str, name: str, unit: str, device_class: str) -> Optional[str]:
     hay = f"{entity_id} {name}".lower()
+    # Bozo: "in_bed" must not match "in_bedroom" ("Dave in Bedroom" presence
+    # sensors were read as a sleep signal, then treated as a break-in).
+    hay = hay.replace("in_bedroom", " ").replace("in bedroom", " ")
     unit = (unit or "").lower()
     # explicit user mapping wins
     mapping = _cfg("biometric_entities", {})

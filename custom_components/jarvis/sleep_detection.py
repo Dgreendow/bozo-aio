@@ -97,6 +97,17 @@ def is_sleeping(
     except Exception:  # noqa: BLE001
         pass
 
+    # Bozo: no sleep GUESSING of any kind unless bozo_sleep_inference is on —
+    # that includes the wearable heuristic below, which pattern-matches entity
+    # names and can mistake a presence sensor for a sleep signal. Only a manual
+    # nap or your own bozo_sleep_entity (both handled above) can say "asleep".
+    try:
+        from . import bozo
+        if not bozo.legacy_sleep_inference():
+            return False, "awake (sleep guessing disabled)"
+    except Exception:  # noqa: BLE001
+        pass
+
     # Wearable sleep signal (v6.63.0) — if a biometric sleep entity is present
     # and enabled, it's stronger evidence than bedroom occupancy. Opt-in; returns
     # None when unavailable, so this is a no-op on systems without a wearable.

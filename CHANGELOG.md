@@ -1,3 +1,11 @@
+## [9.185.6] — Bozo fork: stop false "possible entry while asleep" alerts
+
+- Sleep is no longer *guessed* from entity names (wearable heuristic) unless
+  `bozo_sleep_inference` is on; only a nap or your `bozo_sleep_entity` counts.
+- `in_bed` no longer matches `in_bedroom` (presence sensors like
+  "Dave in Bedroom Bayesian" were read as a sleep signal).
+- Intrusion motion/person sensors now honour `excluded_entities`.
+
 ## [9.185.5] — Bozo fork: match eufy detection sensors to their cameras
 
 - eufy keeps detection sensors on separate devices from the cameras
