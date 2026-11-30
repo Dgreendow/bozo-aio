@@ -1,3 +1,9 @@
+## [9.185.7] — Bozo fork: choose which cameras watch for packages/mail
+
+- New config `bozo_package_cameras` (explicit list) and
+  `bozo_package_cameras_exclude`, so a back-yard doorbell can't trigger
+  "package/mail delivered at the front door".
+
 ## [9.185.6] — Bozo fork: stop false "possible entry while asleep" alerts
 
 - Sleep is no longer *guessed* from entity names (wearable heuristic) unless

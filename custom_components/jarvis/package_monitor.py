@@ -279,13 +279,26 @@ def watched_cameras(hass, configured=None) -> list[str]:
     ordinary parked cars and a neighbour's mailbox read as deliveries (a common
     false-announcement source, e.g. a ``camera.front_yard`` matched merely because
     its name contains "front")."""
+    # Bozo: explicit list from config (bozo_package_cameras) and an exclude list
+    # (bozo_package_cameras_exclude) so e.g. a back-yard doorbell is never
+    # mistaken for the front door.
+    skip: set = set()
+    try:
+        from . import jarvis_config
+        if not configured:
+            configured = jarvis_config.get("bozo_package_cameras", None) or None
+        skip = set(jarvis_config.get("bozo_package_cameras_exclude", None) or [])
+    except Exception:  # noqa: BLE001
+        pass
     if configured:
         if isinstance(configured, str):
-            return [configured] if hass.states.get(configured) else []
-        return [c for c in configured if hass.states.get(c)]
+            configured = [configured]
+        return [c for c in configured if hass.states.get(c) and c not in skip]
     out = []
     from .camera import active_camera_states
     for st in active_camera_states(hass):
+        if st.entity_id in skip:
+            continue
         toks, pairs = _name_tokens(st)
         if toks & _WIDE_VIEW_TOKENS:
             continue                       # a wide panorama, not a porch view
