@@ -1,3 +1,8 @@
+## [9.185.9] — Bozo fork: eufy motion map works right after a reboot
+
+- The motion-sensor cache used a monotonic clock that starts at host boot, so
+  for the first ~2 minutes after a reboot eufy pop-ups were ignored.
+
 ## [9.185.8] — Bozo fork: say which camera triggered a package/mail alert
 
 - Package/mail announcements now end with `[debug: camera.x via source]`.

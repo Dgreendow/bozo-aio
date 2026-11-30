@@ -463,7 +463,7 @@ def event_only_cameras(hass) -> set[str]:
         return set()
 
 
-_MOTION_CACHE: dict = {"at": 0.0, "map": {}}
+_MOTION_CACHE: dict = {"at": None, "map": {}}
 
 
 def motion_target(hass, sensor_entity_id: str) -> Optional[tuple[str, str]]:
@@ -472,7 +472,7 @@ def motion_target(hass, sensor_entity_id: str) -> Optional[tuple[str, str]]:
     import time
     try:
         now = time.monotonic()
-        if now - _MOTION_CACHE["at"] > 120:
+        if _MOTION_CACHE["at"] is None or now - _MOTION_CACHE["at"] > 120:
             rows = []
             try:
                 rows = _registry_rows(hass)
@@ -488,5 +488,5 @@ def motion_target(hass, sensor_entity_id: str) -> Optional[tuple[str, str]]:
 
 
 def reset_motion_cache() -> None:
-    _MOTION_CACHE["at"] = 0.0
+    _MOTION_CACHE["at"] = None
     _MOTION_CACHE["map"] = {}
