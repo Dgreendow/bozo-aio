@@ -309,6 +309,18 @@ def watched_cameras(hass, configured=None) -> list[str]:
 
 # ── State machine + announcements ────────────────────────────────────────────
 
+def _dbg(entity_id: str, source: str = "") -> str:
+    """Bozo: ' [debug: camera.x via source]' tail so you can see which camera
+    (or sensor) produced a package/mail alert. bozo_package_debug=false hides it."""
+    try:
+        from . import jarvis_config
+        if not jarvis_config.get("bozo_package_debug", True):
+            return ""
+    except Exception:  # noqa: BLE001
+        pass
+    return f" [debug: {entity_id}{' via ' + source if source else ''}]"
+
+
 def _log(hass, entity_id: str, kind: str, det: dict, source: str) -> None:
     try:
         from .websocket import jarvis_log
@@ -424,7 +436,8 @@ async def _evaluate_locked(hass, groq_client, honorific, tts_entity, speakers,
         if away and can_speak and _announce_gate(entity_id, "removed"):
             await async_announce(
                 hass,
-                f"{honorific}, a package was just removed from {loc} while no one is home.",
+                f"{honorific}, a package was just removed from {loc} while no one is home."
+                + _dbg(entity_id, source),
                 tts_entity, speakers, context="package",
             )
             spoke = True
@@ -434,7 +447,7 @@ async def _evaluate_locked(hass, groq_client, honorific, tts_entity, speakers,
         _log(hass, entity_id, "mail", det, source)
         if can_speak and _announce_gate(entity_id, "mail"):
             await async_announce(
-                hass, f"{honorific}, mail has arrived at {loc}.",
+                hass, f"{honorific}, mail has arrived at {loc}." + _dbg(entity_id, source),
                 tts_entity, speakers, context="package",
             )
             spoke = True
@@ -642,7 +655,7 @@ async def announce_mail(hass, honorific, tts_entity, speakers,
         _MAILBOX_CD[entity_id] = now
         _log(hass, entity_id or "mailbox", "mail",
              {"package": False, "mail": True, "count": 0}, "mailbox")
-        await async_announce(hass, f"{honorific}, mail has arrived.",
+        await async_announce(hass, f"{honorific}, mail has arrived." + _dbg(entity_id, "mailbox sensor"),
                              tts_entity, speakers, context="package")
         return True
     except Exception:

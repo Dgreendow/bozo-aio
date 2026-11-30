@@ -1,3 +1,8 @@
+## [9.185.8] — Bozo fork: say which camera triggered a package/mail alert
+
+- Package/mail announcements now end with `[debug: camera.x via source]`.
+  Set `bozo_package_debug` to false to hide it.
+
 ## [9.185.7] — Bozo fork: choose which cameras watch for packages/mail
 
 - New config `bozo_package_cameras` (explicit list) and
