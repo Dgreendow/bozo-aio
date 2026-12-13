@@ -344,3 +344,17 @@ def test_calculator_is_exact_and_safe(load):
         except Exception:
             continue
         raise AssertionError(bad)
+
+
+def test_camera_question_detection(load):
+    agent = load("agent")
+    f = agent._looks_like_camera_look
+    for yes in ("What's going on in the driveway?",
+                "Use the camera to look at the driveway and describe what you see",
+                "Is anyone at the front door", "show me the backyard"):
+        assert f(yes), yes
+    for no in ("What's the weather outside", "Is the front door locked",
+               "turn on the porch light", "what is 4x4",
+               "close the garage door", "any packages at the front door",
+               "what time is it", ""):
+        assert not f(no), no

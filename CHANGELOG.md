@@ -1,3 +1,11 @@
+## [9.185.15] — Bozo fork: "look at the camera" actually looks
+
+- If you ask to look at a camera or outdoor area ("what's going on in the
+  driveway", "is anyone at the front door") and the model answers WITHOUT calling
+  any tool (small local models often skip `look_at_camera`), Bozo now forces one
+  retry that tells it to use the camera tool. Weather, lock, light, delivery and
+  similar questions are excluded so they are never turned into camera looks.
+
 ## [9.185.14] — Bozo fork: a calculator tool
 
 - New `calculate` tool (safe arithmetic via `ast`: + - * / // % ** and

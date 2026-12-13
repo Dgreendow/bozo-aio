@@ -5046,6 +5046,34 @@ def _looks_like_control_request(text: str) -> bool:
     return bool(text) and bool(_CONTROL_VERB_RE.search(text))
 
 
+_CAMERA_PLACE_RE = _re556.compile(
+    r"\b(camera|cameras|cam|driveway|yard|backyard|front\s+yard|porch|doorbell|"
+    r"front\s+door|back\s+door|street|outside|garage\s+cam\w*)\b", _re556.I)
+_CAMERA_ASK_RE = _re556.compile(
+    r"\b(look|looking|see|check|show|watch|going\s+on|happening|anyone|anybody|"
+    r"somebody|someone|who'?s|what'?s|is\s+there|are\s+there|any\s+)\b", _re556.I)
+
+_CAMERA_NOT_RE = _re556.compile(
+    r"\b(weather|temperature|forecast|rain|snow|degrees|humid\w*|wind|lock|locked|"
+    r"unlock|light|lights|lamp|open|closed|close|thermostat|sprinkler\w*|"
+    r"deliver\w*|package\w*|mail\w*)\b", _re556.I)
+
+_CAMERA_NUDGE = (
+    "The user asked what is visible on a camera, but you answered without looking. "
+    "Call look_at_camera now with the camera name from their words (for example "
+    "'driveway') as entity_id and their question as question. Only answer after "
+    "the tool returns."
+)
+
+
+def _looks_like_camera_look(text: str) -> bool:
+    """True when the user asks to look at / check a camera or outdoor area. Needs
+    BOTH a looking word and a camera/place word so ordinary chat is not caught."""
+    return (bool(text) and bool(_CAMERA_PLACE_RE.search(text))
+            and bool(_CAMERA_ASK_RE.search(text))
+            and not _CAMERA_NOT_RE.search(text))
+
+
 def _admits_no_action(text: str) -> bool:
     """True when a reply already says it couldn't act / needs clarification — such
     a reply is honest and must be left alone (never overridden)."""
@@ -5465,6 +5493,8 @@ async def run_agent(
     slim_retried = False   # one-shot 413 recovery (drop HA tools + home-state)
     _acted = False         # Phase AE shadow: did this turn execute a tool action?
     _control_retried = False  # #556: one-shot "you must call a tool" nudge used?
+    _looked = False           # did this turn call look_at_camera?
+    _camera_retried = False   # one-shot "use the camera" nudge used?
     # The model that actually served this turn — starts as the primary, and is
     # updated if the reasoning-tier fallback takes over, so the #413 diagnostic
     # names the real responder rather than the configured primary.
@@ -5707,6 +5737,20 @@ async def run_agent(
                     jarvis_log("AGENT", _no_action_note(_served_by, len(tools or [])))
                 except Exception:
                     pass
+            # A "look at the driveway" question answered without calling the camera
+            # tool (small models often skip it): force ONE retry that actually looks.
+            if (not _acted and not _looked and not _camera_retried
+                    and iteration + 1 < _cap
+                    and _looks_like_camera_look(_user_text)):
+                _camera_retried = True
+                working.append({"role": "user", "content": _CAMERA_NUDGE})
+                try:
+                    from .websocket import jarvis_log
+                    jarvis_log("AGENT", "camera question got no look_at_camera "
+                               "call — forcing one retry to actually look")
+                except Exception:
+                    pass
+                continue
             # #556: a control command that produced NO tool call and NO action —
             # the model narrated instead of acting. Unless it already admitted it
             # couldn't act, force ONE retry to actually call the tool; if it still
@@ -5792,6 +5836,8 @@ async def run_agent(
                     hass, call["name"], call["args"], hass_api, user_input,
                 )
             _acted = True   # Phase AE shadow: the turn took a tool action
+            if call["name"] == "look_at_camera":
+                _looked = True
             if _tool_cap and isinstance(result_str, str) and len(result_str) > _tool_cap:
                 result_str = (result_str[:_tool_cap]
                               + " …[truncated; do not read this list aloud]")
