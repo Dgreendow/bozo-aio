@@ -208,6 +208,44 @@ def filter_speakers(hass, speakers: Iterable[str], context: str = "") -> list[st
     return kept
 
 
+# ─── voice brevity ───────────────────────────────────────────────────────────
+
+def voice_max_tokens(default: int) -> int:
+    """Token budget for a spoken (satellite) reply: bozo_voice_max_tokens, 0=off."""
+    try:
+        v = int(_cfg("bozo_voice_max_tokens", 160))
+    except (TypeError, ValueError):
+        return default
+    return v if v > 0 else default
+
+
+def voice_tool_chars() -> int:
+    """Max characters of any single tool result shown to the model on a voice
+    turn (bozo_voice_tool_chars, 0 = unlimited)."""
+    try:
+        return max(0, int(_cfg("bozo_voice_tool_chars", 2500)))
+    except (TypeError, ValueError):
+        return 2500
+
+
+def trim_for_voice(text: str) -> str:
+    """Cut a spoken reply at a sentence boundary near bozo_voice_max_chars
+    (default 280; 0 = off)."""
+    try:
+        limit = int(_cfg("bozo_voice_max_chars", 280))
+    except (TypeError, ValueError):
+        limit = 280
+    text = str(text or "").strip()
+    if limit <= 0 or len(text) <= limit:
+        return text
+    window = text[:limit]
+    cut = max(window.rfind(". "), window.rfind("! "), window.rfind("? "),
+              window.rfind("\n"))
+    if cut >= int(limit * 0.4):
+        return window[:cut + 1].strip()
+    return window.rsplit(" ", 1)[0].rstrip(",;:") + "."
+
+
 # ─── per-speaker volume caps ─────────────────────────────────────────────────
 
 def volume_caps() -> dict:

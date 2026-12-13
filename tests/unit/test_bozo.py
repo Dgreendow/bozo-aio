@@ -303,3 +303,22 @@ def test_volume_caps_empty_is_noop(load, monkeypatch):
     b = _setup(load, monkeypatch)
     assert b.volume_caps() == {}
     assert b.clamp_volume("media_player.x", 0.7) == 0.7
+
+
+def test_trim_for_voice(load, monkeypatch):
+    b = _setup(load, monkeypatch, bozo_voice_max_chars=60)
+    short = "Four times four is sixteen."
+    assert b.trim_for_voice(short) == short
+    long = "Sentence one is here. Sentence two is a little longer than the first. Sentence three keeps going."
+    out = b.trim_for_voice(long)
+    assert len(out) <= 60 and out.endswith(".")
+    b2 = _setup(load, monkeypatch, bozo_voice_max_chars=0)
+    assert b2.trim_for_voice(long) == long
+
+
+def test_voice_token_defaults(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    assert b.voice_max_tokens(512) == 160
+    assert b.voice_tool_chars() == 2500
+    b2 = _setup(load, monkeypatch, bozo_voice_max_tokens=0)
+    assert b2.voice_max_tokens(512) == 512

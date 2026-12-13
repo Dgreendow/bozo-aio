@@ -685,18 +685,20 @@ class JarvisAgent(conversation.ConversationEntity):
     # ── LLM calls (provider-agnostic) ─────────────────────────────────────────
 
     def _llm_text(self, messages: list[dict], persona: str,
-                  run_state: dict[str, Any] | None = None) -> str:
+                  run_state: dict[str, Any] | None = None,
+                  max_tokens: int = 512) -> str:
         """Plain text call — no tools. Uses the LLMProvider interface."""
         result = self._client.chat(
             messages=[{"role": "system", "content": persona}] + messages,
-            max_tokens=512,
+            max_tokens=max_tokens,
             temperature=0.7,
             run_state=run_state,
         )
         return result["text"]
 
     def _llm_with_tools(self, messages: list[dict], persona: str, tools: list[dict],
-                        run_state: dict[str, Any] | None = None) -> dict:
+                        run_state: dict[str, Any] | None = None,
+                        max_tokens: int = 1024) -> dict:
         """Call with function-calling tools. Returns standardised dict.
 
         Returns:
@@ -708,7 +710,7 @@ class JarvisAgent(conversation.ConversationEntity):
         result = self._client.chat(
             messages=[{"role": "system", "content": persona}] + messages,
             tools=tools or None,
-            max_tokens=1024,
+            max_tokens=max_tokens,
             temperature=0.7,
             run_state=run_state,
         )
@@ -730,9 +732,21 @@ class JarvisAgent(conversation.ConversationEntity):
         user_input: conversation.ConversationInput,
     ) -> str:
         """LLM → execute HA tools → feed results back → repeat until text."""
+        # Bozo: voice turns (a satellite device_id is present) get a short token
+        # budget and capped tool output, so the model can't read the whole house
+        # aloud. Panel/text chat keeps the original limits.
+        try:
+            from . import bozo as _bz
+            _voice = bool(getattr(user_input, "device_id", None))
+            _mt_text = _bz.voice_max_tokens(512) if _voice else 512
+            _mt_tools = _bz.voice_max_tokens(1024) if _voice else 1024
+            _tool_cap = _bz.voice_tool_chars() if _voice else 0
+        except Exception:  # noqa: BLE001
+            _mt_text, _mt_tools, _tool_cap = 512, 1024, 0
+
         if hass_api is None or not hass_api.tools:
             return await self.hass.async_add_executor_job(
-                self._llm_text, messages, persona
+                lambda: self._llm_text(messages, persona, None, _mt_text)
             )
 
         tools = [
@@ -751,7 +765,8 @@ class JarvisAgent(conversation.ConversationEntity):
         llm_run_state: dict[str, Any] = {}
         for _ in range(MAX_ITERS):
             result = await self.hass.async_add_executor_job(
-                self._llm_with_tools, working, persona, tools, llm_run_state
+                lambda: self._llm_with_tools(working, persona, tools, llm_run_state,
+                                             _mt_tools)
             )
             if result["type"] == "text":
                 return result["text"]
@@ -795,6 +810,10 @@ class JarvisAgent(conversation.ConversationEntity):
                     _LOGGER.warning("JARVIS tool '%s' failed: %s", call["name"], exc)
                     result_str = f"Error: {exc}"
 
+                if _tool_cap and len(result_str) > _tool_cap:
+                    result_str = (result_str[:_tool_cap]
+                                  + " …[truncated; do not read this list aloud]")
+
                 working.append({
                     "role":         "tool",
                     "tool_call_id": call["id"],
@@ -804,7 +823,7 @@ class JarvisAgent(conversation.ConversationEntity):
         # Max iterations — ask for a plain summary of what was done
         working.append({"role": "user", "content": "Briefly summarise what you have done."})
         return await self.hass.async_add_executor_job(
-            self._llm_text, working, persona, llm_run_state
+            lambda: self._llm_text(working, persona, llm_run_state, _mt_text)
         )
 
     # ── Main entry point ──────────────────────────────────────────────────────
@@ -1458,6 +1477,12 @@ class JarvisAgent(conversation.ConversationEntity):
             if history and history[-1]["role"] == "user":
                 history.pop()
 
+        try:  # Bozo: keep spoken replies short on voice satellites
+            if getattr(user_input, "device_id", None):
+                from . import bozo as _bz2
+                response_text = _bz2.trim_for_voice(response_text)
+        except Exception:  # noqa: BLE001
+            pass
         ir = intent.IntentResponse(language=user_input.language)
         # When Cast routing succeeded, suppress the pipeline's TTS to the
         # satellite speaker — only the Cast device should talk. If Cast

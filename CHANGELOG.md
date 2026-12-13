@@ -1,3 +1,11 @@
+## [9.185.12] — Bozo fork: short, sane voice replies
+
+- Voice (satellite) turns get a small token budget (`bozo_voice_max_tokens`,
+  default 160), tool results are capped at `bozo_voice_tool_chars` (default
+  2500) so the model can't read the whole entity list aloud, and spoken replies
+  are cut at a sentence boundary near `bozo_voice_max_chars` (default 280).
+  Panel/text chat is unchanged. Set any to 0 to turn that limit off.
+
 ## [9.185.11] — Bozo fork: rename JARVIS to BOZO in the UI
 
 - Sidebar entries are now "BOZO" and "BOZO Command Center".
