@@ -389,6 +389,13 @@ async def async_announce(
 
     _LOGGER.debug("JARVIS announce [%s]: %s → %s", context, tts_entity, speakers)
 
+    # Bozo: per-speaker volume caps (bozo_speaker_max_volume). Fails open.
+    try:
+        from . import bozo
+        await bozo.apply_volume_caps(hass, speakers, text)
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("bozo volume cap skipped: %s", exc)
+
     is_piper = "piper" in tts_entity.lower()
 
     # Pick the JARVIS Piper voice at the configured quality (or the engine's own

@@ -208,6 +208,69 @@ def filter_speakers(hass, speakers: Iterable[str], context: str = "") -> list[st
     return kept
 
 
+# ─── per-speaker volume caps ─────────────────────────────────────────────────
+
+def volume_caps() -> dict:
+    """{media_player entity_id: max volume 0..1} from bozo_speaker_max_volume.
+    Values may be 0..1 or 1..100 (percent)."""
+    raw = _as_map(_cfg("bozo_speaker_max_volume", {}))
+    out: dict = {}
+    for eid, v in raw.items():
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            continue
+        if f > 1.0:
+            f = f / 100.0
+        out[str(eid).strip().lower()] = max(0.0, min(1.0, f))
+    return out
+
+
+def clamp_volume(entity_id: str, level: float) -> float:
+    """Never exceed a speaker's configured cap (used by the ducking path)."""
+    cap = volume_caps().get(str(entity_id).lower())
+    return level if cap is None else min(level, cap)
+
+
+async def apply_volume_caps(hass, speakers: Iterable[str], text: str = "") -> None:
+    """Before speech: lower any capped speaker that is louder than its cap, then
+    put it back afterwards (only if nobody touched it meanwhile). Fails open."""
+    try:
+        caps = volume_caps()
+        if not caps:
+            return
+        import asyncio
+        for eid in list(speakers):
+            cap = caps.get(str(eid).lower())
+            st = hass.states.get(eid)
+            if cap is None or st is None:
+                continue
+            try:
+                cur = float(st.attributes.get("volume_level"))
+            except (TypeError, ValueError):
+                continue
+            if cur <= cap + 0.005:
+                continue
+            await hass.services.async_call(
+                "media_player", "volume_set",
+                {"entity_id": eid, "volume_level": cap}, blocking=True)
+
+            async def _restore(eid=eid, cap=cap, cur=cur):
+                try:
+                    await asyncio.sleep(max(6.0, len(text) * 0.08 + 4.0))
+                    now = hass.states.get(eid)
+                    lvl = float(now.attributes.get("volume_level")) if now else None
+                    if lvl is not None and abs(lvl - cap) < 0.02:
+                        await hass.services.async_call(
+                            "media_player", "volume_set",
+                            {"entity_id": eid, "volume_level": cur}, blocking=True)
+                except Exception:  # noqa: BLE001
+                    pass
+            hass.async_create_task(_restore())
+    except Exception as exc:  # noqa: BLE001
+        _LOGGER.debug("bozo volume cap skipped: %s", exc)
+
+
 # ─── follow-me routing ───────────────────────────────────────────────────────
 
 def owner_area(hass) -> Optional[str]:

@@ -831,7 +831,12 @@ async def _announce(hass: HomeAssistant, message: str, area_id: str, critical: b
         if profile["duck_media"] or original:
             for eid in original:
                 try:
-                    await _set_volume(hass, eid, announce_volume)
+                    try:  # Bozo: honour bozo_speaker_max_volume (not on restore)
+                        from . import bozo
+                        _v = bozo.clamp_volume(eid, announce_volume)
+                    except Exception:  # noqa: BLE001
+                        _v = announce_volume
+                    await _set_volume(hass, eid, _v)
                 except Exception:  # noqa: BLE001
                     _LOGGER.exception("jarvis.speak: failed to set volume for %s", eid)
 

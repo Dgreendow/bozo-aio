@@ -285,3 +285,21 @@ def test_in_bedroom_presence_sensor_is_not_a_sleep_signal(load, monkeypatch):
     assert bio._classify("binary_sensor.dave_in_bedroom_bayesian",
                          "Dave in Bedroom Bayesian", "", "occupancy") is None
     assert bio._classify("binary_sensor.dave_in_bed", "Dave in bed", "", "") == "sleep_state"
+
+
+def test_volume_caps_parse_and_clamp(load, monkeypatch):
+    b = _setup(load, monkeypatch,
+               bozo_speaker_max_volume={"media_player.living_room_sonos_3": 25,
+                                        "media_player.kitchen": 0.4})
+    caps = b.volume_caps()
+    assert caps["media_player.living_room_sonos_3"] == 0.25
+    assert caps["media_player.kitchen"] == 0.4
+    assert b.clamp_volume("media_player.living_room_sonos_3", 0.8) == 0.25
+    assert b.clamp_volume("media_player.living_room_sonos_3", 0.1) == 0.1
+    assert b.clamp_volume("media_player.other", 0.9) == 0.9
+
+
+def test_volume_caps_empty_is_noop(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    assert b.volume_caps() == {}
+    assert b.clamp_volume("media_player.x", 0.7) == 0.7

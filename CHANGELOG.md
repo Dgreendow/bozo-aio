@@ -1,3 +1,10 @@
+## [9.185.10] — Bozo fork: per-speaker volume caps
+
+- New config `bozo_speaker_max_volume`: `{"media_player.x": 25}` (percent, or 0-1).
+  Capped speakers are lowered to the cap for a spoken reply/announcement, then
+  put back to their previous level (only if nobody changed it meanwhile).
+  Also clamps the proactive-announcement ducking level.
+
 ## [9.185.9] — Bozo fork: eufy motion map works right after a reboot
 
 - The motion-sensor cache used a monotonic clock that starts at host boot, so
