@@ -1,3 +1,9 @@
+## [9.185.14] — Bozo fork: a calculator tool
+
+- New `calculate` tool (safe arithmetic via `ast`: + - * / // % ** and
+  parentheses, "x" and "^" accepted). Small local models get sums wrong
+  ("5x30=60"); the model can now hand the maths to code. Also in the slim tool set.
+
 ## [9.185.13] — Bozo fork: voice turns no longer recite the house
 
 - On voice (satellite) turns the per-turn house dump (home state, situation,

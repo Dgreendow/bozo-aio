@@ -329,3 +329,18 @@ def test_voice_full_context_default_off(load, monkeypatch):
     assert b.voice_full_context() is False
     b2 = _setup(load, monkeypatch, bozo_voice_full_context=True)
     assert b2.voice_full_context() is True
+
+
+def test_calculator_is_exact_and_safe(load):
+    agent = load("agent")
+    c = agent._safe_calc
+    assert c("5*30") == 150
+    assert c("5 x 30") == 150
+    assert c("(12+8)/4") == 5
+    assert c("2^10") == 1024
+    for bad in ("__import__('os')", "open('x')", "2**9999", "a+1"):
+        try:
+            c(bad)
+        except Exception:
+            continue
+        raise AssertionError(bad)

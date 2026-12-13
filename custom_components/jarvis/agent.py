@@ -1471,6 +1471,30 @@ JARVIS_TOOLS = [
 ]
 
 
+# Bozo: a calculator, because a 7B local model gets arithmetic wrong ("5x30=60").
+JARVIS_TOOLS.append({
+    "type": "function",
+    "function": {
+        "name": "calculate",
+        "description": (
+            "Exact arithmetic. Use for ANY maths question (add, subtract, multiply, "
+            "divide, powers, percentages). Pass a plain expression such as "
+            "'5*30' or '(12+8)/4'. Returns the exact result."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "expression": {
+                    "type": "string",
+                    "description": "Arithmetic only: numbers, + - * / // % ** and parentheses.",
+                },
+            },
+            "required": ["expression"],
+        },
+    },
+})
+
+
 # ── Tool execution ──────────────────────────────────────────────────────────
 
 
@@ -3669,6 +3693,48 @@ async def _exec_ingest_documents(hass: HomeAssistant, args: dict) -> str:
         return json.dumps({"error": str(exc)})
 
 
+def _safe_calc(expression: str) -> float:
+    """Evaluate plain arithmetic with ast — no names, calls or attributes."""
+    import ast, operator as op
+    ops = {ast.Add: op.add, ast.Sub: op.sub, ast.Mult: op.mul, ast.Div: op.truediv,
+           ast.FloorDiv: op.floordiv, ast.Mod: op.mod, ast.Pow: op.pow,
+           ast.USub: op.neg, ast.UAdd: op.pos}
+    text = (str(expression or "").lower().replace("x", "*").replace("×", "*")
+            .replace("÷", "/").replace("^", "**").replace(",", "").strip())
+
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) \
+                and not isinstance(n.value, bool):
+            return n.value
+        if isinstance(n, ast.BinOp) and type(n.op) in ops:
+            left, right = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Pow) and abs(right) > 100:
+                raise ValueError("exponent too large")
+            return ops[type(n.op)](left, right)
+        if isinstance(n, ast.UnaryOp) and type(n.op) in ops:
+            return ops[type(n.op)](ev(n.operand))
+        raise ValueError("unsupported expression")
+
+    return ev(ast.parse(text, mode="eval"))
+
+
+async def _exec_calculate(hass: HomeAssistant, args: dict) -> str:
+    try:
+        expr = str(args.get("expression", ""))
+        val = _safe_calc(expr)
+        if isinstance(val, float) and val.is_integer():
+            val = int(val)
+        elif isinstance(val, float):
+            val = round(val, 6)
+        return json.dumps({"expression": expr, "result": val})
+    except ZeroDivisionError:
+        return json.dumps({"error": "division by zero"})
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"error": f"could not calculate: {exc}"})
+
+
 _TOOL_MAP = {
     "control_device":      _exec_control_device,
     "get_entity_state":    _exec_get_entity_state,
@@ -3718,6 +3784,7 @@ _TOOL_MAP = {
     "ingest_documents":    _exec_ingest_documents,
     "create_automation":   _exec_create_automation,
     "security_audit":      _exec_security_audit,
+    "calculate":           _exec_calculate,
 }
 
 
@@ -4495,6 +4562,7 @@ _SLIM_TOOLS = {
     "run_scene_or_script", "get_area_devices", "bulk_control",
     "get_home_summary", "web_research", "calendar_agenda", "calendar_lookup",
     "calendar_create_event", "weather_forecast", "send_notification",
+    "calculate",
 }
 
 
