@@ -1,3 +1,13 @@
+## [9.185.13] — Bozo fork: voice turns no longer recite the house
+
+- On voice (satellite) turns the per-turn house dump (home state, situation,
+  awareness, cognitive status, home snapshot) is left out, so a small model can't
+  answer "what is 4x4" by reading back the state of your home. It still has time,
+  presence, weather and its tools (ask "what's the state of the house" and it
+  calls the tool). `bozo_voice_full_context: true` restores the old behaviour.
+- The voice token budget and tool-result cap now apply in the agent loop that
+  actually serves your turns (9.185.12 patched a path your setup doesn't use).
+
 ## [9.185.12] — Bozo fork: short, sane voice replies
 
 - Voice (satellite) turns get a small token budget (`bozo_voice_max_tokens`,

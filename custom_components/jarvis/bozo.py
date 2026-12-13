@@ -219,6 +219,11 @@ def voice_max_tokens(default: int) -> int:
     return v if v > 0 else default
 
 
+def voice_full_context() -> bool:
+    """True restores the full house snapshot on voice turns (default False)."""
+    return bool(_cfg("bozo_voice_full_context", False))
+
+
 def voice_tool_chars() -> int:
     """Max characters of any single tool result shown to the model on a voice
     turn (bozo_voice_tool_chars, 0 = unlimited)."""

@@ -322,3 +322,10 @@ def test_voice_token_defaults(load, monkeypatch):
     assert b.voice_tool_chars() == 2500
     b2 = _setup(load, monkeypatch, bozo_voice_max_tokens=0)
     assert b2.voice_max_tokens(512) == 512
+
+
+def test_voice_full_context_default_off(load, monkeypatch):
+    b = _setup(load, monkeypatch)
+    assert b.voice_full_context() is False
+    b2 = _setup(load, monkeypatch, bozo_voice_full_context=True)
+    assert b2.voice_full_context() is True

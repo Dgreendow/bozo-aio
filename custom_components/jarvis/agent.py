@@ -5171,6 +5171,16 @@ async def run_agent(
     # DE+RU household. Falls back to the global language when there's no request.
     req_lang = getattr(user_input, "language", None) if user_input else None
 
+    # Bozo: a satellite turn (device_id present) is spoken aloud — keep it small.
+    try:
+        from . import bozo as _bz
+        _voice = bool(getattr(user_input, "device_id", None))
+        _mt = _bz.voice_max_tokens(1024) if _voice else 1024
+        _tool_cap = _bz.voice_tool_chars() if _voice else 0
+        _slim_ctx = _voice and not _bz.voice_full_context()
+    except Exception:  # noqa: BLE001
+        _voice, _mt, _tool_cap, _slim_ctx = False, 1024, 0, False
+
     # v9.146.0 (#561): the system prompt is the STATIC persona + guidance +
     # (template-rendered) tool schemas — byte-identical from turn to turn. All
     # per-turn dynamic context (language steer, home state, situation,
@@ -5303,13 +5313,14 @@ async def run_agent(
     _lang = _language_directive(hass, req_lang)
     if _lang.strip():
         _live_parts.append(_lang.strip())
-    _live_parts.append(f"## Current home state\n{home_context}")
-    if situation_block.strip():
-        _live_parts.append(situation_block.strip())
-    if awareness_block.strip():
-        _live_parts.append(awareness_block.strip())
-    if cog_status.strip():
-        _live_parts.append(cog_status.strip())
+    if not _slim_ctx:   # Bozo: voice turns skip the big house dump
+        _live_parts.append(f"## Current home state\n{home_context}")
+        if situation_block.strip():
+            _live_parts.append(situation_block.strip())
+        if awareness_block.strip():
+            _live_parts.append(awareness_block.strip())
+        if cog_status.strip():
+            _live_parts.append(cog_status.strip())
     if turn_context and turn_context.strip():
         _live_parts.append(turn_context.strip())
     live_block = "\n\n".join(p for p in _live_parts if p).strip()
@@ -5398,7 +5409,7 @@ async def run_agent(
         try:
             result = await hass.async_add_executor_job(
                 lambda: client.chat(
-                    working, tools or None, 1024, temperature,
+                    working, tools or None, _mt, temperature,
                     run_state=llm_run_state,
                 ),
             )
@@ -5426,7 +5437,7 @@ async def run_agent(
                 try:
                     result = await hass.async_add_executor_job(
                         lambda: client.chat(
-                            working, None, 1024, temperature,
+                            working, None, _mt, temperature,
                             run_state=llm_run_state,
                         ),
                     )
@@ -5450,7 +5461,7 @@ async def run_agent(
                 try:
                     result = await hass.async_add_executor_job(
                         lambda: client.chat(
-                            working, tools or None, 1024, temperature,
+                            working, tools or None, _mt, temperature,
                             run_state=llm_run_state,
                         ),
                     )
@@ -5465,7 +5476,7 @@ async def run_agent(
                         try:
                             result = await hass.async_add_executor_job(
                                 lambda: client.chat(
-                                    working, None, 1024, temperature,
+                                    working, None, _mt, temperature,
                                     run_state=llm_run_state,
                                 ),
                             )
@@ -5554,7 +5565,7 @@ async def run_agent(
                     fallback_run_state: dict[str, Any] = {}
                     result = await hass.async_add_executor_job(
                         lambda: client.chat(
-                            working, tools or None, 1024, temperature,
+                            working, tools or None, _mt, temperature,
                             run_state=fallback_run_state,
                         ),
                     )
@@ -5713,6 +5724,9 @@ async def run_agent(
                     hass, call["name"], call["args"], hass_api, user_input,
                 )
             _acted = True   # Phase AE shadow: the turn took a tool action
+            if _tool_cap and isinstance(result_str, str) and len(result_str) > _tool_cap:
+                result_str = (result_str[:_tool_cap]
+                              + " …[truncated; do not read this list aloud]")
             working.append({
                 "role": "tool",
                 "tool_call_id": call.get("id", ""),
@@ -5727,7 +5741,7 @@ async def run_agent(
     try:
         result = await hass.async_add_executor_job(
             lambda: client.chat(
-                working, None, 512, temperature,
+                working, None, min(512, _mt), temperature,
                 run_state=llm_run_state,
             ),
         )

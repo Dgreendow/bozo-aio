@@ -575,7 +575,7 @@ class JarvisAgent(conversation.ConversationEntity):
         base = f"{directive}\n\n---\n\n{base}"
         return base.replace("{honorific}", self._honorific())
 
-    def _live_context(self) -> str:
+    def _live_context(self, voice: bool = False) -> str:
         """Per-turn dynamic context — time, presence, recent recognitions,
         weather, and the home-state snapshot.
 
@@ -629,6 +629,10 @@ class JarvisAgent(conversation.ConversationEntity):
         # v5.6.0: Full home state awareness (HGA-inspired)
         try:
             from .home_state import get_home_summary
+            if voice:
+                from . import bozo as _bzv
+                if not _bzv.voice_full_context():
+                    raise RuntimeError("voice turn: home snapshot skipped")
             home_summary = get_home_summary(self.hass)
             if home_summary:
                 ctx_parts.append(f"\n## Home state snapshot\n{home_summary}")
@@ -1009,7 +1013,7 @@ class JarvisAgent(conversation.ConversationEntity):
         # separately and delivered at the TAIL of the request — never glued onto
         # the static system prompt — so the persona + tool-schema prefix stays
         # KV-cache-stable across turns.
-        live_context = self._live_context()
+        live_context = self._live_context(voice=bool(getattr(user_input, 'device_id', None)))
         turn_extra: list[str] = []
         history   = self._history(cid)
         await self._maybe_seed_history(cid, history)
