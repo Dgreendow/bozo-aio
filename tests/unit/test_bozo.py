@@ -386,3 +386,12 @@ def test_camera_aliases(load, monkeypatch):
     assert f(h, "Front Yard") == "camera.garage_3"
     assert f(h, "backyard") is None
     assert f(FakeHass(), "driveway") is None
+
+
+def test_manifest_is_valid():
+    import json as _j
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[2]
+    m = _j.loads((root / "custom_components" / "jarvis" / "manifest.json").read_text())
+    assert m["domain"] == "jarvis" and m["version"].count(".") == 2
+    assert _j.loads((root / "hacs.json").read_text())["name"]
