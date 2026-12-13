@@ -370,7 +370,7 @@ async def _push_owner(hass, text: str) -> bool:
     domain, name = svc.split(".", 1)
     try:
         await hass.services.async_call(
-            domain, name, {"message": text, "title": "JARVIS"}, blocking=True)
+            domain, name, {"message": text, "title": "BOZO"}, blocking=True)
         return True
     except Exception as exc:
         _LOGGER.debug("notify_queue push failed: %s", exc)

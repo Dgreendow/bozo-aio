@@ -1,5 +1,5 @@
 /**
- * JARVIS Command Center Panel
+ * BOZO Command Center Panel
  * v7.94.0 (session 2 · audio routing fix, areas with icons+codes)
  *
  * Registered as a custom element via panel_custom. Home Assistant sets:
@@ -18,26 +18,26 @@
  * room layout, garage doors, dormers) lives at the top of this IIFE;
  * edit it for a different home. Occupancy is data-driven from HA areas.
  * =================================================================== */
-/* JARVIS Residence — 3D house core (v3 rebuild)
- * Real dimensions from the architect's ApexSketch; labels/layout from the JARVIS editor.
+/* BOZO Residence — 3D house core (v3 rebuild)
+ * Real dimensions from the architect's ApexSketch; labels/layout from the BOZO editor.
  * Pure-geometry axonometric projection rendered to SVG so it is (a) rotatable in the
  * browser and (b) rasterizable here via cairosvg for verification. Same math both places.
  * Works under Node (module.exports) and in the browser (window.JARVIS3D).
  */
-/* JARVIS Residence — 3D house core (v3 rebuild)
- * Real dimensions from the architect's ApexSketch; labels/layout from the JARVIS editor.
+/* BOZO Residence — 3D house core (v3 rebuild)
+ * Real dimensions from the architect's ApexSketch; labels/layout from the BOZO editor.
  * Pure-geometry axonometric projection rendered to SVG so it is (a) rotatable in the
  * browser and (b) rasterizable here via cairosvg for verification. Same math both places.
  * Works under Node (module.exports) and in the browser (window.JARVIS3D).
  */
-/* JARVIS Residence — 3D house core (v3 rebuild)
- * Real dimensions from the architect's ApexSketch; labels/layout from the JARVIS editor.
+/* BOZO Residence — 3D house core (v3 rebuild)
+ * Real dimensions from the architect's ApexSketch; labels/layout from the BOZO editor.
  * Pure-geometry axonometric projection rendered to SVG so it is (a) rotatable in the
  * browser and (b) rasterizable here via cairosvg for verification. Same math both places.
  * Works under Node (module.exports) and in the browser (window.JARVIS3D).
  */
-/* JARVIS Residence — 3D house core (v3 rebuild)
- * Real dimensions from the architect's ApexSketch; labels/layout from the JARVIS editor.
+/* BOZO Residence — 3D house core (v3 rebuild)
+ * Real dimensions from the architect's ApexSketch; labels/layout from the BOZO editor.
  * Pure-geometry axonometric projection rendered to SVG so it is (a) rotatable in the
  * browser and (b) rasterizable here via cairosvg for verification. Same math both places.
  * Works under Node (module.exports) and in the browser (window.JARVIS3D).
@@ -416,7 +416,7 @@ class JarvisPanel extends HTMLElement {
     this._currentTab = "dashboard"; // "dashboard" or "settings"
     this._settingsSection = "general"; // active sub-section within Settings
     this._settingsFilterQuery = ""; // live "filter settings cards" search box
-    // Chat tab (issue #322) — type-to-JARVIS, session-local history. Messages
+    // Chat tab (issue #322) — type-to-BOZO, session-local history. Messages
     // are {role:'user'|'jarvis'|'error', text}. Not persisted across reloads.
     this._chatMessages = [];
     this._chatBusy = false;         // a request is in flight (disables send)
@@ -567,7 +567,7 @@ class JarvisPanel extends HTMLElement {
       this._sparklines = res?.sparklines || {};
     } catch (err) {
       // Non-critical — tiles just render without a trend line this cycle.
-      console.warn("JARVIS: sparkline fetch failed", err);
+      console.warn("BOZO: sparkline fetch failed", err);
       return;
     }
     // Only the dashboard tab shows sparklines; avoid disrupting other tabs.
@@ -655,7 +655,7 @@ class JarvisPanel extends HTMLElement {
       }
     } catch (err) {
       this._liveDataErr = err?.message || String(err);
-      console.warn("JARVIS: live data fetch failed", err);
+      console.warn("BOZO: live data fetch failed", err);
     }
   }
 
@@ -676,7 +676,7 @@ class JarvisPanel extends HTMLElement {
       const container = this.shadowRoot?.getElementById("debug-log-entries");
       if (!container) return;
       if (!entries.length) {
-        container.innerHTML = '<div class="log-loading">No entries yet. Talk to JARVIS to generate log entries.</div>';
+        container.innerHTML = '<div class="log-loading">No entries yet. Talk to BOZO to generate log entries.</div>';
         return;
       }
       const cc = {
@@ -803,7 +803,7 @@ class JarvisPanel extends HTMLElement {
     }
     if (!people.length) {
       list.innerHTML = this._personRoutinesLoaded
-        ? `<div class="mem-empty">Nothing person-specific learned yet — JARVIS needs a few weeks of sole-occupant data before routines are confidently individual.</div>`
+        ? `<div class="mem-empty">Nothing person-specific learned yet — BOZO needs a few weeks of sole-occupant data before routines are confidently individual.</div>`
         : `<div class="mem-empty">Loading…</div>`;
       return;
     }
@@ -863,7 +863,7 @@ class JarvisPanel extends HTMLElement {
     const items = this._briefings?.items || [];
     if (!items.length) {
       list.innerHTML = this._briefingsLoaded
-        ? `<div class="mem-empty">No briefings yet — they appear here once JARVIS has delivered one.</div>`
+        ? `<div class="mem-empty">No briefings yet — they appear here once BOZO has delivered one.</div>`
         : `<div class="mem-empty">Loading…</div>`;
       return;
     }
@@ -895,7 +895,7 @@ class JarvisPanel extends HTMLElement {
     }
     if (!facts.length) {
       list.innerHTML = this._knowledgeLoaded
-        ? `<div class="mem-empty">Nothing yet. Say "remember that…" to JARVIS, or teach it above.</div>`
+        ? `<div class="mem-empty">Nothing yet. Say "remember that…" to BOZO, or teach it above.</div>`
         : `<div class="mem-empty">Loading…</div>`;
       return;
     }
@@ -1409,13 +1409,13 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
   }
 
   // ── Chat tab (issue #322) ─────────────────────────────────────────────────
-  // A type-to-JARVIS window so users who'd rather write than talk (or who are
+  // A type-to-BOZO window so users who'd rather write than talk (or who are
   // up late with others asleep) don't have to leave the panel for HA's Assist
-  // box. It routes through JARVIS's own HA conversation entity, so it's the
+  // box. It routes through BOZO's own HA conversation entity, so it's the
   // exact same brain as voice — questions and home control both work. Purely
   // additive and frontend-only: no new backend command, no kernel surface.
 
-  /** The JARVIS conversation entity_id, or null to let HA pick its default
+  /** The BOZO conversation entity_id, or null to let HA pick its default
    *  agent. State-scan only (the panel is not admin-gated, so the entity
    *  registry WS isn't available to every user). Cached per hass object. */
   _jarvisAgentId() {
@@ -1430,12 +1430,12 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
   }
 
   _chatAgentLabel() {
-    return this._jarvisAgentId() ? "JARVIS AGENT" : "HA DEFAULT AGENT";
+    return this._jarvisAgentId() ? "BOZO AGENT" : "HA DEFAULT AGENT";
   }
 
   _renderChatMessages() {
     if (!this._chatMessages.length) {
-      return `<div class="chat-empty">Ask JARVIS anything — "is the garage open?", "turn off the lab lights", "what's on my calendar tomorrow?"</div>`;
+      return `<div class="chat-empty">Ask BOZO anything — "is the garage open?", "turn off the lab lights", "what's on my calendar tomorrow?"</div>`;
     }
     const rows = this._chatMessages.map((m) => {
       const cls = m.role === "user" ? "chat-msg chat-user"
@@ -1491,12 +1491,12 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
       const res = await this._hass.callWS(payload);
       this._chatConvId = res?.conversation_id || this._chatConvId;
       const reply = res?.response?.speech?.plain?.speech
-        || "(JARVIS returned no text.)";
+        || "(BOZO returned no text.)";
       this._chatMessages.push({ role: "jarvis", text: reply });
     } catch (err) {
       this._chatMessages.push({
         role: "error",
-        text: "Couldn't reach JARVIS — " + (err?.message || String(err)),
+        text: "Couldn't reach BOZO — " + (err?.message || String(err)),
       });
     } finally {
       this._chatBusy = false;
@@ -1510,9 +1510,9 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     try {
       body = this._html();
     } catch (err) {
-      console.error("JARVIS panel: render failed", err);
+      console.error("BOZO panel: render failed", err);
       body = '<div class="panel"><div class="head"><span>Panel error</span></div>'
-        + '<div class="appliance-intro">JARVIS hit an error while drawing this page \u2014 usually a stale entity still referenced in configuration. The details are in your browser console (F12). Reloading often clears it; if not, please report the console error.</div></div>';
+        + '<div class="appliance-intro">BOZO hit an error while drawing this page \u2014 usually a stale entity still referenced in configuration. The details are in your browser console (F12). Reloading often clears it; if not, please report the console error.</div></div>';
     }
     this.shadowRoot.innerHTML = this._styles() + body;
     // Stamp each Settings card with its section BEFORE localization rewrites the
@@ -1522,7 +1522,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
       this._localizeDOM(this.shadowRoot);
       this._wire();
     } catch (err) {
-      console.error("JARVIS panel: post-render wiring failed", err);
+      console.error("BOZO panel: post-render wiring failed", err);
     }
     this._renderedOnce = true;
     this._pendingRender = false;
@@ -1722,9 +1722,9 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
   _renderModelRoles(d) {
     const ALL_PROVIDERS = ['groq', 'openai', 'gemini', 'ollama', 'anthropic', 'custom'];
     const cfg = d.config || {};
-    // Every provider JARVIS speaks is selectable. Ones without a stored key or
+    // Every provider BOZO speaks is selectable. Ones without a stored key or
     // endpoint are marked "needs setup" — add a key in Settings → Devices &
-    // Services → JARVIS → Configure and it starts fetching models. (Previously
+    // Services → BOZO → Configure and it starts fetching models. (Previously
     // the list was filtered to configured providers, which hid the fact that
     // OpenAI, Anthropic, and any OpenAI-compatible endpoint are supported too.)
     const configured = (Array.isArray(cfg.configured_providers) && cfg.configured_providers.length)
@@ -1975,7 +1975,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     const learned = {};
     (((d.config && d.config.appliances) || {}).profile || []).forEach(p => { learned[p.name] = p.learned_w; });
     if (!prof.length) {
-      return `<div class="appliance-empty">No appliances declared yet — JARVIS falls back to generic power guesses until you add some.</div>`;
+      return `<div class="appliance-empty">No appliances declared yet — BOZO falls back to generic power guesses until you add some.</div>`;
     }
     return prof.map(a => this._applianceRow(a, learned[a.name])).join('');
   }
@@ -2196,10 +2196,10 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           <span class="side">${activeCount} ACTIVE</span>
         </div>
         <div class="goal-new">
-          <input class="goal-new-input" type="text" placeholder="Give JARVIS a goal to work toward…" maxlength="240" />
+          <input class="goal-new-input" type="text" placeholder="Give BOZO a goal to work toward…" maxlength="240" />
           <button class="goal-new-btn" title="Add goal">+ ADD</button>
         </div>
-        <div class="goal-list">${rows || '<div class="goal-empty">No goals yet. Add one above, or ask JARVIS to set one.</div>'}</div>
+        <div class="goal-list">${rows || '<div class="goal-empty">No goals yet. Add one above, or ask BOZO to set one.</div>'}</div>
       </div>`;
   }
 
@@ -2212,7 +2212,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
         <div class="sug-header">
           <span class="sug-header-title">CREATE AN AUTOMATION</span>
         </div>
-        <div class="composer-sub">Describe it in plain English — JARVIS drafts it
+        <div class="composer-sub">Describe it in plain English — BOZO drafts it
           against your real devices for you to review before anything is installed.</div>
         <textarea id="composer-input" class="composer-input" rows="2"
           placeholder="e.g. turn on the porch light at sunset and off at 11pm"></textarea>
@@ -2242,12 +2242,12 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
       return composer + `
         <div class="meta sug-wrap sug-empty">
           <div class="sug-header">
-            <span class="sug-header-title">WHAT JARVIS HAS LEARNED</span>
+            <span class="sug-header-title">WHAT BOZO HAS LEARNED</span>
           </div>
           <div class="sug-empty-body">
             <div class="sug-empty-icon">◇</div>
             <div class="sug-empty-title">No suggestions right now</div>
-            <div class="sug-empty-sub">JARVIS proposes automations as it notices
+            <div class="sug-empty-sub">BOZO proposes automations as it notices
               routines repeat — a light you turn on each evening, a scene after a
               button press, the heat when it's cold. As patterns build up, they'll
               appear here for you to review and approve. Nothing is ever created
@@ -2272,7 +2272,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
         </div>
         ${s.why_headline ? `<div class="sug-why">${this._esc(s.why_headline)}</div>` : ''}
         <div class="sug-desc">${this._esc(s.description)}</div>
-        ${evidence ? `<div class="sug-ev-label">What JARVIS observed</div>
+        ${evidence ? `<div class="sug-ev-label">What BOZO observed</div>
           <ul class="sug-ev">${evidence}</ul>` : ''}
         ${entities}
         <div class="sug-conf-row">
@@ -2290,7 +2290,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     return composer + `
       <div class="meta sug-wrap" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px;">
         <div class="sug-header">
-          <span class="sug-header-title">WHAT JARVIS HAS LEARNED</span>
+          <span class="sug-header-title">WHAT BOZO HAS LEARNED</span>
           <span class="sug-header-sub">${sugs.length} suggestion${sugs.length === 1 ? '' : 's'} to review</span>
         </div>
         <div class="sug-list">${rows}</div>
@@ -3320,7 +3320,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     const states = this._hass?.states || {};
     const hasCoords = (st) => !!(st && st.attributes &&
       st.attributes.latitude != null && st.attributes.longitude != null);
-    // Every entity JARVIS can read a live origin from: persons and device
+    // Every entity BOZO can read a live origin from: persons and device
     // trackers by domain, zones (a fixed origin like "Work"), plus any other
     // entity that actually exposes GPS lat/lon (e.g. a geocoded-location sensor)
     // \u2014 matching exactly what the backend accepts for an origin (_entity_coords),
@@ -3413,8 +3413,8 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     let body;
     if (!items.length) {
       body = ow.enabled
-        ? '<div class="mmwave-empty">No sensor-less openings seen yet — JARVIS reads each one on a throttle when a camera covers it.</div>'
-        : '<div class="mmwave-empty">Opening watch is off. Turn on <b>opening_watch_enabled</b> to have JARVIS read sensor-less doors &amp; windows from the cameras that see them.</div>';
+        ? '<div class="mmwave-empty">No sensor-less openings seen yet — BOZO reads each one on a throttle when a camera covers it.</div>'
+        : '<div class="mmwave-empty">Opening watch is off. Turn on <b>opening_watch_enabled</b> to have BOZO read sensor-less doors &amp; windows from the cameras that see them.</div>';
     } else {
       body = items.map((it) => `
         <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid rgba(90,120,140,.12);">
@@ -3637,7 +3637,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     return `
       <div class="panel">
         <div class="head"><span>Excluded Entities</span><span class="side">SCOPE</span></div>
-        <div class="appliance-intro">Entities you exclude are removed from JARVIS's awareness \u2014 presence detection, room routing, the observer and routine learning all skip them. Home Assistant still has the entity, and JARVIS can still control it if you ask for it by name. Use this to silence noise such as a virtual occupancy sensor another integration exposes, or lights and switches you don't want JARVIS reacting to.</div>
+        <div class="appliance-intro">Entities you exclude are removed from BOZO's awareness \u2014 presence detection, room routing, the observer and routine learning all skip them. Home Assistant still has the entity, and BOZO can still control it if you ask for it by name. Use this to silence noise such as a virtual occupancy sensor another integration exposes, or lights and switches you don't want BOZO reacting to.</div>
         <div class="pl-entities">
           <div class="pl-ehead">Exclude specific entities</div>
           <div class="pl-add"><input id="excl-ent-input" list="excl-ent-list" class="op-field pl-input" placeholder="type to find an entity\u2026" autocomplete="off"><datalist id="excl-ent-list">${this._allEntityDatalist()}</datalist><button class="ctrl" id="excl-ent-add">+ Add</button></div>
@@ -3662,7 +3662,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           <input class="cfg-field cfg-num" type="number" min="0" max="3650" step="1" data-cfg-key="db_source_retention_days" value="${cfg.db_source_retention_days ?? ''}" placeholder="0">
         </div>
         <div class="cfg-row">
-          <label>Database location <span class="cfg-hint">host the JARVIS .db files on another volume or network share (absolute path). Blank = default &lt;config&gt;/jarvis. Existing DBs are copied over on first use; applies after a restart.</span></label>
+          <label>Database location <span class="cfg-hint">host the BOZO .db files on another volume or network share (absolute path). Blank = default &lt;config&gt;/jarvis. Existing DBs are copied over on first use; applies after a restart.</span></label>
           <input class="cfg-field" type="text" data-cfg-key="db_storage_path" value="${this._esc(cfg.db_storage_path || '')}" placeholder="/mnt/share/jarvis">
         </div>
       </div>
@@ -3805,7 +3805,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     return `
       <div class="panel">
         <div class="head"><span>Routine Learning</span><span class="side">PATTERNS</span></div>
-        <div class="appliance-intro">JARVIS learns routines from device activity (lights, locks, thermostats\u2026) and skips noisy door/window and presence signals by default. Opt them in to build routines from them \u2014 for example, closing a garage door once a car is parked in its bay.</div>
+        <div class="appliance-intro">BOZO learns routines from device activity (lights, locks, thermostats\u2026) and skips noisy door/window and presence signals by default. Opt them in to build routines from them \u2014 for example, closing a garage door once a car is parked in its bay.</div>
         <div class="toggle-list">
           <div class="toggle-row">
             <span class="toggle-label">Learn doors &amp; windows</span>
@@ -3825,7 +3825,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           <div class="toggle-row">
             <span class="toggle-label">&#9888; Confirmed garage/cover sequences</span>
             <span class="toggle-desc">Safety-sensitive: suggest "arrive &rarr; open, confirm, then close a cover" routines. Off by default; you still approve each one.</span>
-            <button class="toggle-btn ${garageOn ? 'on' : 'off'}" data-cfg-key="suggest_garage_confirmation" data-cfg-val="${garageOn ? 'false' : 'true'}" data-confirm="This lets JARVIS SUGGEST automations that close a garage door or cover automatically once a confirmation sensor fires. Nothing installs without your explicit approval, and each suggestion is flagged safety-sensitive. Enable these suggestions?">${garageOn ? 'ON' : 'OFF'}</button>
+            <button class="toggle-btn ${garageOn ? 'on' : 'off'}" data-cfg-key="suggest_garage_confirmation" data-cfg-val="${garageOn ? 'false' : 'true'}" data-confirm="This lets BOZO SUGGEST automations that close a garage door or cover automatically once a confirmation sensor fires. Nothing installs without your explicit approval, and each suggestion is flagged safety-sensitive. Enable these suggestions?">${garageOn ? 'ON' : 'OFF'}</button>
           </div>
         </div>
         <div class="pl-entities">
@@ -4088,15 +4088,15 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     return `
       <div class="onboarding-card">
         <div class="ob-head">
-          <div class="ob-title">Welcome — let's get JARVIS working for you</div>
+          <div class="ob-title">Welcome — let's get BOZO working for you</div>
           <button class="ob-dismiss" id="ob-dismiss" title="Dismiss">✕</button>
         </div>
-        <div class="ob-sub">JARVIS is installed and its brain is online. A few quick steps unlock the rest — none are required, and you can talk to it right now.</div>
+        <div class="ob-sub">BOZO is installed and its brain is online. A few quick steps unlock the rest — none are required, and you can talk to it right now.</div>
         <div class="ob-progress"><span>${ob.done_count}/${ob.total} done</span><i style="width:${Math.round((ob.done_count/ob.total)*100)}%"></i></div>
         <div class="ob-steps">${rows}</div>
         <div class="ob-actions">
           <button class="ob-go" data-tab-jump="settings">Open Settings →</button>
-          <span class="ob-tip">Tip: try asking JARVIS <em>"what's the weather"</em> or <em>"is anything open in the house?"</em></span>
+          <span class="ob-tip">Tip: try asking BOZO <em>"what's the weather"</em> or <em>"is anything open in the house?"</em></span>
         </div>
       </div>`;
   }
@@ -4302,10 +4302,10 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
     </div>
     <div class="controls">
       <button class="ctrl primary" data-svc="jarvis.briefing" title="Speak a status briefing now — weather, calendar, overnight events, energy and any hazards.">Briefing</button>
-      <button class="ctrl"         data-svc="jarvis.nap" data-svc-data='{"duration_minutes":30}' title="Mute JARVIS's non-critical announcements for 30 minutes. Does NOT change lights, blinds/covers, or locks — only quiets proactive speech. Safety alerts still come through.">Nap 30m</button>
-      <button class="ctrl"         data-svc="jarvis.nap" data-svc-data='{"duration_minutes":60}' title="Mute JARVIS's non-critical announcements for 60 minutes. Does NOT change lights, blinds/covers, or locks — only quiets proactive speech. Safety alerts still come through.">Nap 60m</button>
+      <button class="ctrl"         data-svc="jarvis.nap" data-svc-data='{"duration_minutes":30}' title="Mute BOZO's non-critical announcements for 30 minutes. Does NOT change lights, blinds/covers, or locks — only quiets proactive speech. Safety alerts still come through.">Nap 30m</button>
+      <button class="ctrl"         data-svc="jarvis.nap" data-svc-data='{"duration_minutes":60}' title="Mute BOZO's non-critical announcements for 60 minutes. Does NOT change lights, blinds/covers, or locks — only quiets proactive speech. Safety alerts still come through.">Nap 60m</button>
       <button class="ctrl"         data-svc="jarvis.unshush" title="Cancel any active Nap/Shush and resume normal announcements immediately.">Unshush All</button>
-      <button class="ctrl"         data-svc="jarvis.observer_status" title="Log a diagnostic dump of the observer's current state to the JARVIS log.">Status Dump</button>
+      <button class="ctrl"         data-svc="jarvis.observer_status" title="Log a diagnostic dump of the observer's current state to the BOZO log.">Status Dump</button>
       <button class="ctrl"         id="qa-run-analysis" title="Run a cognition/observer analysis pass now instead of waiting for the next scheduled one.">Analyze Now</button>
     </div>
     <div class="qa-result" id="qa-analysis-result"></div>
@@ -4392,7 +4392,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
         <span>Faces</span>
         <span class="side" id="faces-count">◉ WHITELIST</span>
       </div>
-      <div class="mem-sub">Faces JARVIS recognizes from your vision backend — Frigate face recognition, or middleware like Double Take paired with external detectors such as CompreFace or DeepStack. JARVIS runs no face engine of its own; flag the people who live here as residents so it can tell a household member from a guest or an unknown face, and stand intrusion monitoring down when the person it sees is a resident. A recognized face that isn't a resident is a <b>guest</b> — the <code>jarvis_face_recognized</code> event carries that status (<code>relationship</code>: resident / guest / unknown) so your automations can treat household and visitors differently.</div>
+      <div class="mem-sub">Faces BOZO recognizes from your vision backend — Frigate face recognition, or middleware like Double Take paired with external detectors such as CompreFace or DeepStack. BOZO runs no face engine of its own; flag the people who live here as residents so it can tell a household member from a guest or an unknown face, and stand intrusion monitoring down when the person it sees is a resident. A recognized face that isn't a resident is a <b>guest</b> — the <code>jarvis_face_recognized</code> event carries that status (<code>relationship</code>: resident / guest / unknown) so your automations can treat household and visitors differently.</div>
       <div class="faces-add-row">
         <input class="cfg-field" id="faces-add-name" type="text" placeholder="Add a resident by name"/>
         <button class="btn primary" id="faces-add-btn">+ Add resident</button>
@@ -4402,17 +4402,17 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
         <label>Identity source</label>
         <select class="cfg-field" data-cfg-key="recognition_source">${this._optsLabeled([['both','Both (Double Take + Frigate)'],['frigate','Frigate only (sub_label)'],['doubletake','Double Take only']], d.config?.recognition_source || 'both')}</select>
       </div>
-      <div class="mem-sub faces-llm-note">Which backend's face identities JARVIS trusts. A Frigate or Double Take recognition always <b>overrides</b> a best-effort LLM guess on the same camera.</div>
+      <div class="mem-sub faces-llm-note">Which backend's face identities BOZO trusts. A Frigate or Double Take recognition always <b>overrides</b> a best-effort LLM guess on the same camera.</div>
       <div class="faces-llm-row">
         <label>Best-effort face recognition <span class="faces-exp">EXPERIMENTAL</span></label>
         <button class="toggle-btn ${d.config?.llm_face_recognition ? 'on' : 'off'}" data-cfg-key="llm_face_recognition" data-cfg-val="${d.config?.llm_face_recognition ? 'false' : 'true'}">${d.config?.llm_face_recognition ? 'ON' : 'OFF'}</button>
       </div>
-      <div class="mem-sub faces-llm-note">No dedicated face backend? With this on, JARVIS asks its own local vision model whether a camera frame matches a resident's <b>reference photo</b> (set one on each resident card below). It's a rough guess — results are clearly marked <b>LLM GUESS</b>, and this never disables intrusion alerts. For reliable recognition, use Frigate's native face recognition instead.</div>
+      <div class="mem-sub faces-llm-note">No dedicated face backend? With this on, BOZO asks its own local vision model whether a camera frame matches a resident's <b>reference photo</b> (set one on each resident card below). It's a rough guess — results are clearly marked <b>LLM GUESS</b>, and this never disables intrusion alerts. For reliable recognition, use Frigate's native face recognition instead.</div>
       <div class="faces-llm-row">
         <label>Train from Frigate / Double Take <span class="faces-exp">EXPERIMENTAL</span></label>
         <button class="toggle-btn ${d.config?.llm_face_autotrain ? 'on' : 'off'}" data-cfg-key="llm_face_autotrain" data-cfg-val="${d.config?.llm_face_autotrain ? 'false' : 'true'}">${d.config?.llm_face_autotrain ? 'ON' : 'OFF'}</button>
       </div>
-      <div class="mem-sub faces-llm-note">When Frigate or Double Take recognizes a resident with high confidence, JARVIS can auto-save that frame as their reference photo — so the best-effort matcher learns residents with no manual upload. Auto-saved photos are tagged <b>auto</b> and never overwrite one you set yourself; this feeds only the guess path above and never affects intrusion alerts.</div>
+      <div class="mem-sub faces-llm-note">When Frigate or Double Take recognizes a resident with high confidence, BOZO can auto-save that frame as their reference photo — so the best-effort matcher learns residents with no manual upload. Auto-saved photos are tagged <b>auto</b> and never overwrite one you set yourself; this feeds only the guess path above and never affects intrusion alerts.</div>
       <div class="faces-body" id="faces-body"><div class="mmwave-empty">Loading recognized faces…</div></div>
       <div class="voices-body" id="voices-body"></div>
     </div>
@@ -4514,10 +4514,10 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
             <select id="ui-lang-select" class="cfg-field" data-cfg-key="ui_language">${this._optsLabeled([['auto','Auto (Home Assistant)'],['en','English'],['zh','中文（简体）'],['zh-hant','中文（繁體）'],['cs','Čeština'],['da','Dansk'],['de','Deutsch'],['es','Español'],['fr','Français'],['it','Italiano'],['nl','Nederlands'],['nb','Norsk bokmål'],['pl','Polski'],['pt','Português'],['pt-br','Português (Brasil)'],['ro','Română'],['ru','Русский'],['sk','Slovenčina'],['fi','Suomi'],['sv','Svenska'],['tr','Türkçe'],['uk','Українська']], d.config?.ui_language || 'auto')}</select>
           </div>
           <div class="cfg-row">
-            <label>JARVIS speaks</label>
+            <label>BOZO speaks</label>
             <select class="cfg-field" data-cfg-key="output_language">${this._optsLabeled([['','Auto (Home Assistant)'],['en','English'],['zh','中文 (Chinese)'],['cs','Čeština (Czech)'],['da','Dansk (Danish)'],['nl','Nederlands (Dutch)'],['fi','Suomi (Finnish)'],['fr','Français (French)'],['de','Deutsch (German)'],['el','Ελληνικά (Greek)'],['he','עברית (Hebrew)'],['hu','Magyar (Hungarian)'],['id','Indonesia (Indonesian)'],['it','Italiano (Italian)'],['ja','日本語 (Japanese)'],['ko','한국어 (Korean)'],['nb','Norsk (Norwegian)'],['pl','Polski (Polish)'],['pt','Português (Portuguese)'],['ro','Română (Romanian)'],['ru','Русский (Russian)'],['sk','Slovenčina (Slovak)'],['es','Español (Spanish)'],['sv','Svenska (Swedish)'],['th','ไทย (Thai)'],['tr','Türkçe (Turkish)'],['uk','Українська (Ukrainian)'],['vi','Tiếng Việt (Vietnamese)']], d.config?.output_language || '')}</select>
           </div>
-          <div class="mem-sub" style="margin-top:2px;">“Panel language” translates this dashboard. “JARVIS speaks” is the language of JARVIS's own briefings, camera analysis and announcements — set it when your Home Assistant runs in English but you want JARVIS in another language. Auto follows Home Assistant. A spoken request in another language is still answered in that language.</div>
+          <div class="mem-sub" style="margin-top:2px;">“Panel language” translates this dashboard. “BOZO speaks” is the language of BOZO's own briefings, camera analysis and announcements — set it when your Home Assistant runs in English but you want BOZO in another language. Auto follows Home Assistant. A spoken request in another language is still answered in that language.</div>
         </div>
         <div class="toggle-list">
           <div class="toggle-row">
@@ -4567,7 +4567,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           </div>
           <div class="toggle-row">
             <span class="toggle-label">Nighttime cover securing</span>
-            <span class="toggle-desc">What JARVIS may close on its own at night once the house is asleep. <b>Doors, garage &amp; gate only</b> (default) secures perimeter openings but never rolls a motorized shutter/blind/shade down over a window or patio door you might need as a fire exit. <b>Every open cover</b> restores the old behaviour. <b>Never close covers</b> leaves them alone (locks still auto-lock). Excluded entities are never touched in any mode.</span>
+            <span class="toggle-desc">What BOZO may close on its own at night once the house is asleep. <b>Doors, garage &amp; gate only</b> (default) secures perimeter openings but never rolls a motorized shutter/blind/shade down over a window or patio door you might need as a fire exit. <b>Every open cover</b> restores the old behaviour. <b>Never close covers</b> leaves them alone (locks still auto-lock). Excluded entities are never touched in any mode.</span>
             <select class="cfg-field" data-cfg-key="nighttime_lockdown_covers">${this._optsLabeled([['secure','Doors, garage &amp; gate only (default)'],['all','Every open cover (legacy)'],['off','Never close covers']], d.config?.nighttime_lockdown_covers || 'secure')}</select>
           </div>
           <div class="toggle-row">
@@ -4676,7 +4676,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           </div>
           <div class="toggle-row">
             <span class="toggle-label">Direct Reasoning</span>
-            <span class="toggle-desc">On = skip JARVIS's local classification and send chat input straight to the reasoning agent. For installs that front JARVIS with their own agent (#469); off keeps the zero-API local engine primary</span>
+            <span class="toggle-desc">On = skip BOZO's local classification and send chat input straight to the reasoning agent. For installs that front BOZO with their own agent (#469); off keeps the zero-API local engine primary</span>
             <button class="toggle-btn ${(d.config?.direct_reasoning) ? 'on' : 'off'}"
               data-cfg-key="direct_reasoning"
               data-cfg-val="${(d.config?.direct_reasoning) ? 'false' : 'true'}">
@@ -4717,17 +4717,17 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
             <button class="toggle-btn ${(d.config?.friday_automator === true) ? 'on' : 'off'}"
               data-cfg-key="friday_automator"
               data-cfg-val="${(d.config?.friday_automator === true) ? 'false' : 'true'}"
-              data-confirm="Enable the FRIDAY automator?&#10;&#10;Unlike every other sub-agent, FRIDAY can CONTROL your devices, run scenes and run scripts on its own. Only enable it if you want JARVIS to actuate your home autonomously.">
+              data-confirm="Enable the FRIDAY automator?&#10;&#10;Unlike every other sub-agent, FRIDAY can CONTROL your devices, run scenes and run scripts on its own. Only enable it if you want BOZO to actuate your home autonomously.">
               ${(d.config?.friday_automator === true) ? 'ON' : 'OFF'}
             </button>
           </div>
           <div class="toggle-row">
             <span class="toggle-label">Act without asking (kernel-governed)</span>
-            <span class="toggle-desc">⚠️ Lets JARVIS carry out automations you've already approved enough times WITHOUT asking each time — governed by the kernel's graduated-autonomy ladder. Security &amp; safety capabilities (unlock, disarm, garage/lockdown off) NEVER auto-act; they always ask. Off by default; turn it off here anytime.</span>
+            <span class="toggle-desc">⚠️ Lets BOZO carry out automations you've already approved enough times WITHOUT asking each time — governed by the kernel's graduated-autonomy ladder. Security &amp; safety capabilities (unlock, disarm, garage/lockdown off) NEVER auto-act; they always ask. Off by default; turn it off here anytime.</span>
             <button class="toggle-btn ${(d.config?.autonomy_enforce === true) ? 'on' : 'off'}"
               data-cfg-key="autonomy_enforce"
               data-cfg-val="${(d.config?.autonomy_enforce === true) ? 'false' : 'true'}"
-              data-confirm="Let JARVIS act without asking?&#10;&#10;When ON, JARVIS will perform convenience automations it has learned you approve (e.g. lights on at dusk) on its own, without a prompt each time — governed by the kernel's per-capability trust ladder.&#10;&#10;It will NEVER auto-act security- or safety-critical capabilities: unlocking doors, disarming the alarm, opening the garage, or turning lockdown off ALWAYS ask first, no matter how often approved.&#10;&#10;You can turn this back off here at any time. Enable kernel-governed autonomy?">
+              data-confirm="Let BOZO act without asking?&#10;&#10;When ON, BOZO will perform convenience automations it has learned you approve (e.g. lights on at dusk) on its own, without a prompt each time — governed by the kernel's per-capability trust ladder.&#10;&#10;It will NEVER auto-act security- or safety-critical capabilities: unlocking doors, disarming the alarm, opening the garage, or turning lockdown off ALWAYS ask first, no matter how often approved.&#10;&#10;You can turn this back off here at any time. Enable kernel-governed autonomy?">
               ${(d.config?.autonomy_enforce === true) ? 'ON' : 'OFF'}
             </button>
           </div>
@@ -4800,7 +4800,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
             <button class="toggle-btn ${(d.config?.continued_conversation_speaker_reopen !== false) ? 'on' : 'off'}" data-cfg-key="continued_conversation_speaker_reopen" data-cfg-val="${(d.config?.continued_conversation_speaker_reopen !== false) ? 'false' : 'true'}">${(d.config?.continued_conversation_speaker_reopen !== false) ? 'ON' : 'OFF'}</button>
           </div>
           <div class="cfg-row">
-            <label>Use Home Assistant's TTS voice<span class="cfg-hint">briefings &amp; announcements use the voice selected in your HA Assist pipeline instead of JARVIS's built-in Piper voice &mdash; change voices in HA &rarr; Settings &rarr; Voice assistants, no config editing needed</span></label>
+            <label>Use Home Assistant's TTS voice<span class="cfg-hint">briefings &amp; announcements use the voice selected in your HA Assist pipeline instead of BOZO's built-in Piper voice &mdash; change voices in HA &rarr; Settings &rarr; Voice assistants, no config editing needed</span></label>
             <button class="toggle-btn ${(d.config?.tts_use_ha_voice) ? 'on' : 'off'}" data-cfg-key="tts_use_ha_voice" data-cfg-val="${(d.config?.tts_use_ha_voice) ? 'false' : 'true'}">${(d.config?.tts_use_ha_voice) ? 'ON' : 'OFF'}</button>
           </div>
           <div class="cfg-row" style="margin-top:10px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
@@ -4890,7 +4890,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           ${this._renderModelRoles(d)}
         </div>
         <div class="model-hint">Model lists are fetched live from each provider. Pick "Custom…" to enter one manually.</div>
-        <div class="model-hint">Groq, OpenAI, Google Gemini, Anthropic, a local Ollama server, and any OpenAI-compatible endpoint (Custom) are all supported. A provider marked <em>needs setup</em> has no key yet — add one in Settings → Devices &amp; Services → JARVIS → Configure, then it appears here ready to use.</div>
+        <div class="model-hint">Groq, OpenAI, Google Gemini, Anthropic, a local Ollama server, and any OpenAI-compatible endpoint (Custom) are all supported. A provider marked <em>needs setup</em> has no key yet — add one in Settings → Devices &amp; Services → BOZO → Configure, then it appears here ready to use.</div>
         <div class="ctx-size-row" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-dim);letter-spacing:0.04em;">PROMPT SIZE \u00b7 entity names per type</span>
           <input class="cfg-field cfg-num" type="number" min="0" max="15" step="1" data-cfg-key="home_context_max_entities" value="${d.config?.home_context_max_entities ?? 15}" style="width:56px;" title="Fewer names = smaller prompt">
@@ -4946,7 +4946,7 @@ dotLabel.textContent = lightBtn.classList.contains("adl")
           <span>Muted Announcements</span>
           <span class="side">SHUSH</span>
         </div>
-        <div class="mem-sub">Things JARVIS has been told to stop announcing — a window that's often open, a decorative light, etc. Muting an entity silences announcements <b>about it</b> while JARVIS keeps observing it normally (not the same as excluding it). Persists across restarts.</div>
+        <div class="mem-sub">Things BOZO has been told to stop announcing — a window that's often open, a decorative light, etc. Muting an entity silences announcements <b>about it</b> while BOZO keeps observing it normally (not the same as excluding it). Persists across restarts.</div>
         <div class="mutes-body" id="mutes-body"><div class="mmwave-empty">Loading…</div></div>
         <div class="doclib-controls">
           <input class="cfg-field" id="mutes-add-entity" type="text" placeholder="entity_id to mute (e.g. binary_sensor.lounge_window)" style="flex:1;min-width:200px;"/>
@@ -4962,7 +4962,7 @@ ${this._renderExcludedEntities(d)}
           <span>Appliances</span>
           <span class="side">ENERGY PROFILE</span>
         </div>
-        <div class="appliance-intro">Tell JARVIS which appliances exist so it names cycles correctly instead of guessing from the whole-home meter. Map a dedicated power or status entity when one exists (most accurate); otherwise set typical running watts so the meter can match it.</div>
+        <div class="appliance-intro">Tell BOZO which appliances exist so it names cycles correctly instead of guessing from the whole-home meter. Map a dedicated power or status entity when one exists (most accurate); otherwise set typical running watts so the meter can match it.</div>
         <div class="appliance-list" id="appliance-list">
           ${this._renderAppliances(d)}
         </div>
@@ -5086,7 +5086,7 @@ ${this._renderExcludedEntities(d)}
           <span>Operational Mode</span>
           <span class="side" id="mode-active">…</span>
         </div>
-        <div class="mem-sub" id="mode-desc">A high-level state that shifts JARVIS's whole behavior — proactivity, tone, what it surfaces. Safety always stays active.</div>
+        <div class="mem-sub" id="mode-desc">A high-level state that shifts BOZO's whole behavior — proactivity, tone, what it surfaces. Safety always stays active.</div>
         <div class="mode-auto-row">
           <span class="mode-auto-label">AUTO · follow occupancy (away ↔ normal). Off = you set modes by hand or voice; discretionary modes (party/movie/lab/…) are always manual.</span>
           <button class="toggle-btn ${d.config?.operational_mode_auto !== false ? 'on' : 'off'}" data-cfg-key="operational_mode_auto" data-cfg-val="${d.config?.operational_mode_auto !== false ? 'false' : 'true'}">${d.config?.operational_mode_auto !== false ? 'ON' : 'OFF'}</button>
@@ -5101,7 +5101,7 @@ ${this._renderExcludedEntities(d)}
           <span>Wellbeing Context</span>
           <span class="side" id="bio-status">…</span>
         </div>
-        <div class="mem-sub">Lets JARVIS read a connected wearable (heart rate, sleep, steps) so it can be quieter when you're resting. <strong>Context only — not medical.</strong> Off by default; health data stays private.</div>
+        <div class="mem-sub">Lets BOZO read a connected wearable (heart rate, sleep, steps) so it can be quieter when you're resting. <strong>Context only — not medical.</strong> Off by default; health data stays private.</div>
         <div class="doclib-controls">
           <button class="cam-diag-btn" id="bio-toggle">◉ ENABLE</button>
         </div>
@@ -5116,7 +5116,7 @@ ${this._renderExcludedEntities(d)}
           <span>Energy Management</span>
           <span class="side" id="energy-draw">…</span>
         </div>
-        <div class="mem-sub">Whole-home power, peak awareness, and load advice. Pick how much JARVIS may act — it never sheds critical loads (fridge, medical, network).</div>
+        <div class="mem-sub">Whole-home power, peak awareness, and load advice. Pick how much BOZO may act — it never sheds critical loads (fridge, medical, network).</div>
         <div class="energy-agency" id="energy-agency">
           <span class="energy-agency-label">Agency</span>
           <button class="mode-chip" data-agency="advisory">advisory</button>
@@ -5134,10 +5134,10 @@ ${this._renderExcludedEntities(d)}
           <span>System Diagnostics</span>
           <span class="side" id="diag-overall">…</span>
         </div>
-        <div class="mem-sub">Health of the core services JARVIS calls — LLM, embeddings, speech. A quick "is everything up?" check.</div>
+        <div class="mem-sub">Health of the core services BOZO calls — LLM, embeddings, speech. A quick "is everything up?" check.</div>
         <div class="doclib-controls">
           <button class="cam-diag-btn" id="diag-refresh">⟳ RUN CHECK</button>
-          <button class="cam-diag-btn" id="diag-download" title="Download JARVIS's full diagnostics as a JSON file (credential-redacted) — for sharing when reporting an issue.">⬇ DOWNLOAD DIAG</button>
+          <button class="cam-diag-btn" id="diag-download" title="Download BOZO's full diagnostics as a JSON file (credential-redacted) — for sharing when reporting an issue.">⬇ DOWNLOAD DIAG</button>
         </div>
         <div class="diag-body" id="diag-body">
           <div class="mmwave-empty">Loading…</div>
@@ -5150,7 +5150,7 @@ ${this._renderExcludedEntities(d)}
           <span>Hazard Monitor</span>
           <span class="side" id="hazard-overall">OFF</span>
         </div>
-        <div class="mem-sub">Real-time nearby earthquakes (USGS), severe-weather warnings (NWS), and natural disasters like wildfires (NASA EONET). Scoped to your home location; alerts speak and push like any JARVIS alert.</div>
+        <div class="mem-sub">Real-time nearby earthquakes (USGS), severe-weather warnings (NWS), and natural disasters like wildfires (NASA EONET). Scoped to your home location; alerts speak and push like any BOZO alert.</div>
         <div class="haz-row">
           <span class="haz-label">Monitor</span>
           <button class="toggle-btn ${d.config?.hazard_monitor_enabled ? 'on' : 'off'}" data-cfg-key="hazard_monitor_enabled" data-cfg-val="${d.config?.hazard_monitor_enabled ? 'false' : 'true'}" id="haz-enable">${d.config?.hazard_monitor_enabled ? 'ON' : 'OFF'}</button>
@@ -5184,7 +5184,7 @@ ${this._renderExcludedEntities(d)}
           <span>Briefings</span>
           <span class="side">${(d.config?.briefing_morning_enabled || d.config?.briefing_evening_enabled) ? 'SCHEDULED' : 'OFF'}</span>
         </div>
-        <div class="mem-sub">JARVIS speaks a summary at the times you set — weather and the day's forecast, your calendar, what happened overnight, power draw, and any active hazards nearby.</div>
+        <div class="mem-sub">BOZO speaks a summary at the times you set — weather and the day's forecast, your calendar, what happened overnight, power draw, and any active hazards nearby.</div>
         <div class="haz-row">
           <span class="haz-label">Morning</span>
           <input class="cfg-field cfg-text haz-in" type="text" data-cfg-key="briefing_morning_time" value="${this._esc(d.config?.briefing_morning_time || '07:30')}" placeholder="07:30">
@@ -5218,7 +5218,7 @@ ${this._renderExcludedEntities(d)}
           <span>Document Library</span>
           <span class="side" id="doclib-status">RAG</span>
         </div>
-        <div class="mem-sub">Drop manuals &amp; receipts (PDF, .txt, .md) into <code>/config/jarvis/documents</code> or upload below, then ingest. Ask JARVIS "what's the furnace filter size?" and it answers from your paperwork.</div>
+        <div class="mem-sub">Drop manuals &amp; receipts (PDF, .txt, .md) into <code>/config/jarvis/documents</code> or upload below, then ingest. Ask BOZO "what's the furnace filter size?" and it answers from your paperwork.</div>
         <div class="doclib-controls">
           <button class="cam-diag-btn" id="doclib-upload-btn">⬆ UPLOAD FILE</button>
           <input type="file" id="doclib-file" accept=".pdf,.txt,.md" style="display:none;" />
@@ -5242,17 +5242,17 @@ ${this._renderExcludedEntities(d)}
         </div>
       </div>
 
-      <!-- JARVIS CHARACTER + RESEARCH (v7.94.0) -->
+      <!-- BOZO CHARACTER + RESEARCH (v7.94.0) -->
       <div class="panel">
         <div class="head">
-          <span>JARVIS Character &amp; Research</span>
+          <span>BOZO Character &amp; Research</span>
           <span class="side">PERSONA · WEB</span>
         </div>
         <div class="mem-sub">Banter is silenced automatically during anything urgent — a safety alert always speaks plainly. DuckDuckGo needs no setup; SearXNG needs a URL.</div>
         <div class="home-cfg">
           <div class="cfg-row">
             <label>Banter level</label>
-            <select class="cfg-field" data-cfg-key="banter_level">${this._optsLabeled([['0','Plain — no wit'],['1','Dry — occasional wit (default)'],['2','Full — MCU JARVIS']], String(d.config?.banter_level ?? '1'))}</select>
+            <select class="cfg-field" data-cfg-key="banter_level">${this._optsLabeled([['0','Plain — no wit'],['1','Dry — occasional wit (default)'],['2','Full — MCU BOZO']], String(d.config?.banter_level ?? '1'))}</select>
           </div>
           <div class="cfg-row">
             <label>Web research backend</label>
@@ -5265,7 +5265,7 @@ ${this._renderExcludedEntities(d)}
           </div>
           <div class="cfg-row">
             <label>Escalate to LLM web search</label>
-            <button class="toggle-btn ${(d.config?.web_research_llm_fallback) ? 'on' : 'off'}" data-cfg-key="web_research_llm_fallback" data-cfg-val="${(d.config?.web_research_llm_fallback) ? 'false' : 'true'}" title="When the backend above finds nothing, let JARVIS fall back to the configured LLM's own live web search (currently Gemini only). Off by default.">${(d.config?.web_research_llm_fallback) ? 'ON' : 'OFF'}</button>
+            <button class="toggle-btn ${(d.config?.web_research_llm_fallback) ? 'on' : 'off'}" data-cfg-key="web_research_llm_fallback" data-cfg-val="${(d.config?.web_research_llm_fallback) ? 'false' : 'true'}" title="When the backend above finds nothing, let BOZO fall back to the configured LLM's own live web search (currently Gemini only). Off by default.">${(d.config?.web_research_llm_fallback) ? 'ON' : 'OFF'}</button>
           </div>
           <div class="cfg-row">
             <label>Calendar tight-gap (min)</label>
@@ -5281,7 +5281,7 @@ ${this._renderExcludedEntities(d)}
           <span>Cameras</span>
           <span class="side">NAMES · LOCATION</span>
         </div>
-        <div class="mem-sub">Names are JARVIS-only (HA untouched; blank reverts). Location governs intrusion + outdoor-event filtering — AUTO shows what the heuristics resolve.</div>
+        <div class="mem-sub">Names are BOZO-only (HA untouched; blank reverts). Location governs intrusion + outdoor-event filtering — AUTO shows what the heuristics resolve.</div>
         <div class="home-cfg" style="margin-bottom:10px;">
           <div class="cfg-row">
             <label>Face recognition source</label>
@@ -5351,7 +5351,7 @@ ${this._renderExcludedEntities(d)}
           <span class="side">TEST</span>
         </div>
         <div class="diag-row">
-          <div class="label">TTS — JARVIS voice test</div>
+          <div class="label">TTS — BOZO voice test</div>
           <button class="btn" data-svc="jarvis.test_tts">Run</button>
         </div>
         <div class="diag-row">
@@ -5379,7 +5379,7 @@ ${this._renderExcludedEntities(d)}
           <button class="btn" data-svc="jarvis.unshush">Run</button>
         </div>
         <div class="diag-row">
-          <div class="label">Backup — snapshot JARVIS data now</div>
+          <div class="label">Backup — snapshot BOZO data now</div>
           <button class="btn" data-svc="jarvis.backup">Run</button>
         </div>
         <div class="diag-row">
@@ -5407,7 +5407,7 @@ ${this._renderExcludedEntities(d)}
         <span>Doorbell Training</span>
         <span class="side">DATASET</span>
       </div>
-      <div class="dbt-intro">Analysed doorbell events — JARVIS's visitor training data. Each press is logged automatically; run a backlog scan to mine the Nest recorded-event history into the dataset.</div>
+      <div class="dbt-intro">Analysed doorbell events — BOZO's visitor training data. Each press is logged automatically; run a backlog scan to mine the Nest recorded-event history into the dataset.</div>
       ${this._renderDoorbellTraining(d)}
     </div>
 
@@ -5417,7 +5417,7 @@ ${this._renderExcludedEntities(d)}
         <span>Governance</span>
         <span class="side">ENFORCEMENT</span>
       </div>
-      <div class="mem-sub">JARVIS's kernel brings each capability online along a shadow → parity → enforce ladder, each behind a kill-switch. Here you control those switches: the opt-in capabilities ship OFF (enable when you're ready), and the live safety guards ship ON (leave them on). Changes take effect immediately and survive a restart.</div>
+      <div class="mem-sub">BOZO's kernel brings each capability online along a shadow → parity → enforce ladder, each behind a kill-switch. Here you control those switches: the opt-in capabilities ship OFF (enable when you're ready), and the live safety guards ship ON (leave them on). Changes take effect immediately and survive a restart.</div>
       <div class="gov-body" id="gov-body"><div class="mem-sub">Loading governance switches…</div></div>
     </div>
 
@@ -5433,7 +5433,7 @@ ${this._renderExcludedEntities(d)}
         <span>Intrusion</span>
         <span class="side" id="intr-status">…</span>
       </div>
-      <div class="mem-sub">Last intrusion snapshot and false-alarm call-off. When JARVIS confirms an intruder on camera it grabs a still; if it's not real, call it off here or say "it's a false alarm".</div>
+      <div class="mem-sub">Last intrusion snapshot and false-alarm call-off. When BOZO confirms an intruder on camera it grabs a still; if it's not real, call it off here or say "it's a false alarm".</div>
       <div class="intr-body" id="intr-body">
         <div class="mmwave-empty">Loading…</div>
       </div>
@@ -5445,7 +5445,7 @@ ${this._renderExcludedEntities(d)}
         <span>Intrusion Log</span>
         <span class="side" id="ilog-learn">…</span>
       </div>
-      <div class="mem-sub">Every intrusion event with its snapshot. Mark each one <b>real</b> or <b>false alarm</b> — JARVIS learns from your labels and stops firing the low-confidence alerts for patterns you keep calling false. A confirmed intrusion always alerts, no matter what it has learned.</div>
+      <div class="mem-sub">Every intrusion event with its snapshot. Mark each one <b>real</b> or <b>false alarm</b> — BOZO learns from your labels and stops firing the low-confidence alerts for patterns you keep calling false. A confirmed intrusion always alerts, no matter what it has learned.</div>
       <div class="doclib-controls">
         <button class="cam-diag-btn" id="ilog-refresh">⟳ REFRESH</button>
       </div>
@@ -5460,7 +5460,7 @@ ${this._renderExcludedEntities(d)}
   <div class="logs-tab">
     <div class="panel">
       <div class="head"><span>SUGGESTIONS</span></div>
-      <div class="sug-tab-intro">Automations JARVIS has learned from watching your
+      <div class="sug-tab-intro">Automations BOZO has learned from watching your
         routines. Review each — approve to create it in Home Assistant, or dismiss
         it. Nothing runs until you approve, and you can see the exact automation
         before deciding.</div>
@@ -5474,7 +5474,7 @@ ${this._renderExcludedEntities(d)}
     <div class="panel">
       <div class="head">
         <span>System Log</span>
-        <span class="side">JARVIS INTERNAL</span>
+        <span class="side">BOZO INTERNAL</span>
       </div>
       <div class="log-filters">
         <input id="log-search" class="log-search" type="text" placeholder="search…" autocomplete="off" value="${this._esc(this._logSearch || '')}" />
@@ -5502,10 +5502,10 @@ ${this._renderExcludedEntities(d)}
   <div class="mem-tab">
     <div class="panel">
       <div class="head">
-        <span>What JARVIS Knows</span>
+        <span>What BOZO Knows</span>
         <span class="side" id="mem-count">— FACTS</span>
       </div>
-      <div class="mem-sub">Durable facts &amp; preferences JARVIS recalls in conversation. Give it a <b>what</b> and an <b>is</b> — both fields — then TEACH, or forget anything with ✕.</div>
+      <div class="mem-sub">Durable facts &amp; preferences BOZO recalls in conversation. Give it a <b>what</b> and an <b>is</b> — both fields — then TEACH, or forget anything with ✕.</div>
       <div class="mem-teach">
         <input id="mem-key" class="mem-input" placeholder="what  (e.g. trash day)" autocomplete="off" />
         <input id="mem-val" class="mem-input" placeholder="is  (e.g. Tuesday)" autocomplete="off" />
@@ -5524,7 +5524,7 @@ ${this._renderExcludedEntities(d)}
         <span>Person Routines</span>
         <span class="side">LEARNED</span>
       </div>
-      <div class="mem-sub">Habits JARVIS has confidently attributed to one person, from 30 days of sole-occupant activity — separate from household-wide facts above.</div>
+      <div class="mem-sub">Habits BOZO has confidently attributed to one person, from 30 days of sole-occupant activity — separate from household-wide facts above.</div>
       <div id="proutine-list" class="mem-list"><div class="mem-empty">Loading…</div></div>
     </div>
 
@@ -5533,7 +5533,7 @@ ${this._renderExcludedEntities(d)}
         <span>Recent Briefings</span>
         <span class="side">FULL TEXT</span>
       </div>
-      <div class="mem-sub">The full briefings JARVIS delivered — read here when a phone notification truncated a long one.</div>
+      <div class="mem-sub">The full briefings BOZO delivered — read here when a phone notification truncated a long one.</div>
       <div id="briefings-list" class="mem-list"><div class="mem-empty">Loading…</div></div>
     </div>
   </div>
@@ -5544,7 +5544,7 @@ ${this._renderExcludedEntities(d)}
   <div class="chat-tab">
     <div class="panel chat-panel">
       <div class="head">
-        <span>Talk to JARVIS</span>
+        <span>Talk to BOZO</span>
         <span class="side">${this._chatAgentLabel()}</span>
       </div>
       <div id="chat-log" class="chat-log">${this._renderChatMessages()}</div>
@@ -5570,7 +5570,7 @@ ${this._renderExcludedEntities(d)}
           <label>To <span class="mode-bind-sub">optional &mdash; a person ("Dad"); blank announces to everyone</span></label>
           <input class="cfg-field cfg-text" id="announce-to" type="text" placeholder="(optional) who it's for">
         </div>
-        <textarea class="cfg-field cfg-text" id="announce-msg" rows="2" placeholder="Type a message for JARVIS to speak on the selected speaker(s)&hellip;"></textarea>
+        <textarea class="cfg-field cfg-text" id="announce-msg" rows="2" placeholder="Type a message for BOZO to speak on the selected speaker(s)&hellip;"></textarea>
         <div class="announce-send-row"><button class="btn" id="announce-send">Speak</button></div>
       </div>
     </div>
@@ -5580,7 +5580,7 @@ ${this._renderExcludedEntities(d)}
   <!-- FOOTER -->
   <div class="footer">
     <div>NODE: <span class="hl">HOMEASSISTANT.LOCAL</span></div>
-    <div class="mid">// JARVIS · v${this._liveData?.version || '—'} · ${this._currentTab.toUpperCase()}</div>
+    <div class="mid">// BOZO · v${this._liveData?.version || '—'} · ${this._currentTab.toUpperCase()}</div>
     <div>STATUS: <span class="hl">NOMINAL</span></div>
   </div>
 
@@ -5696,7 +5696,7 @@ ${this._renderExcludedEntities(d)}
       <!-- PERSONA & CORE (config-flow parity) -->
       <div class="panel">
         <div class="head"><span>Persona &amp; Core</span><span class="side">IDENTITY · DIRECTIVE</span></div>
-        <div class="mem-sub">Who JARVIS is and how it addresses you. A custom directive overrides the preset when set.</div>
+        <div class="mem-sub">Who BOZO is and how it addresses you. A custom directive overrides the preset when set.</div>
         <div class="home-cfg">
           <div class="cfg-row"><label>Form of address</label><input class="cfg-field cfg-text" type="text" data-cfg-key="honorific" value="${esc(c.honorific || '')}" placeholder="sir"></div>
           <div class="cfg-row"><label>Directive preset</label><select class="cfg-field" data-cfg-key="directive_preset">${this._opts(presets, String(c.directive_preset || ''))}</select></div>
@@ -5710,7 +5710,7 @@ ${this._renderExcludedEntities(d)}
       <!-- ROUTING (config-flow parity) -->
       <div class="panel">
         <div class="head"><span>Routing</span><span class="side">AREAS · BROADCAST</span></div>
-        <div class="mem-sub">Bedroom areas drive sleep detection during quiet hours. The broadcast group is the media_player JARVIS announces through.</div>
+        <div class="mem-sub">Bedroom areas drive sleep detection during quiet hours. The broadcast group is the media_player BOZO announces through.</div>
         <div class="home-cfg">
           <div class="cfg-row"><label>Bedroom areas <span class="mode-bind-sub">sleep detection</span></label><div class="area-chips" id="bedroom-area-chips">${bedChips}</div></div>
           <div class="cfg-row"><label>Broadcast group <span class="mode-bind-sub">media_player</span></label><select class="cfg-field" data-cfg-key="broadcast_group">${this._mediaPlayerOptions(c.broadcast_group || '')}</select></div>
@@ -5720,7 +5720,7 @@ ${this._renderExcludedEntities(d)}
       <!-- QUIET HOURS (config-flow parity) -->
       <div class="panel">
         <div class="head"><span>Quiet Hours</span><span class="side">${esc(c.observer_quiet_start || '22:00')}–${esc(c.observer_quiet_end || '07:00')}</span></div>
-        <div class="mem-sub">Between these times JARVIS stays quiet — proactive announcements, briefings and the Observer back off.</div>
+        <div class="mem-sub">Between these times BOZO stays quiet — proactive announcements, briefings and the Observer back off.</div>
         <div class="home-cfg">
           <div class="cfg-row">
             <label>Quiet window <span class="cfg-hint">start → end</span></label>
@@ -5748,7 +5748,7 @@ ${this._renderExcludedEntities(d)}
       <!-- EMAIL / IMAP (config-flow parity; password stays in secrets.yaml) -->
       <div class="panel">
         <div class="head"><span>Email (IMAP)</span><span class="side">READ-ONLY INBOX</span></div>
-        <div class="mem-sub">Read-only inbox access. The <b>password is not entered here</b> — set it in Settings → Devices &amp; Services → JARVIS → Configure → Email (it lives in Home Assistant secrets.yaml).</div>
+        <div class="mem-sub">Read-only inbox access. The <b>password is not entered here</b> — set it in Settings → Devices &amp; Services → BOZO → Configure → Email (it lives in Home Assistant secrets.yaml).</div>
         <div class="home-cfg">
           <div class="cfg-row"><label>Enabled</label>${tog('imap_enabled', !!c.imap_enabled)}</div>
           <div class="cfg-row"><label>Host</label><input class="cfg-field cfg-text" type="text" data-cfg-key="imap_host" value="${esc(c.imap_host || '')}" placeholder="imap.example.com"></div>
@@ -5899,9 +5899,9 @@ ${this._renderExcludedEntities(d)}
       <!-- CAMERA AUDIO — TWO-WAY (talk half, #552) -->
       <div class="panel">
         <div class="head"><span>Camera Audio (Two-Way)</span><span class="side">INTERCOM</span></div>
-        <div class="mem-sub">Let JARVIS speak through a camera's speaker via go2rtc's backchannel (Frigate or HA go2rtc). Runs on the LAN, so it works even remotely over Nabu Casa. Ships <b>muted</b> — nothing speaks through a camera until you turn this on. Listen-only cameras (e.g. Nest) are refused automatically. Use the <code>jarvis.camera_speak</code> service (camera + message) once configured.</div>
+        <div class="mem-sub">Let BOZO speak through a camera's speaker via go2rtc's backchannel (Frigate or HA go2rtc). Runs on the LAN, so it works even remotely over Nabu Casa. Ships <b>muted</b> — nothing speaks through a camera until you turn this on. Listen-only cameras (e.g. Nest) are refused automatically. Use the <code>jarvis.camera_speak</code> service (camera + message) once configured.</div>
         <div class="home-cfg">
-          <div class="cfg-row"><label>Camera audio <span class="mode-bind-sub">master gate — muted until requested</span></label><button class="toggle-btn ${b.camera_audio_enabled ? 'on' : 'off'}" data-cfg-key="camera_audio_enabled" data-cfg-val="${b.camera_audio_enabled ? 'false' : 'true'}" data-confirm="Allow JARVIS to speak through your camera speakers? This opens an outbound audio backchannel to configured cameras via go2rtc. It never listens — only speaks — and listen-only cameras are refused. Enable camera talkback?">${b.camera_audio_enabled ? 'ON' : 'OFF'}</button></div>
+          <div class="cfg-row"><label>Camera audio <span class="mode-bind-sub">master gate — muted until requested</span></label><button class="toggle-btn ${b.camera_audio_enabled ? 'on' : 'off'}" data-cfg-key="camera_audio_enabled" data-cfg-val="${b.camera_audio_enabled ? 'false' : 'true'}" data-confirm="Allow BOZO to speak through your camera speakers? This opens an outbound audio backchannel to configured cameras via go2rtc. It never listens — only speaks — and listen-only cameras are refused. Enable camera talkback?">${b.camera_audio_enabled ? 'ON' : 'OFF'}</button></div>
           <div class="cfg-row"><label>go2rtc base URL <span class="mode-bind-sub">default http://127.0.0.1:1984</span></label><input class="cfg-field cfg-text" type="text" data-cfg-key="go2rtc_base_url" value="${esc(d.config?.go2rtc_base_url || '')}" placeholder="http://127.0.0.1:1984"></div>
           <div class="cfg-row"><label>Backchannel stream map <span class="mode-bind-sub">JSON: camera entity/name → go2rtc stream</span></label><textarea class="cfg-field cfg-text" data-cfg-key="camera_backchannel_map" data-cfg-parse="json" rows="3" placeholder='{"camera.garage": "Garage_2"}'>${jsnV(d.config?.camera_backchannel_map)}</textarea></div>
           <div class="cfg-row"><label>Backchannel groups <span class="mode-bind-sub">JSON: camera → shared-NVR lock group</span></label><textarea class="cfg-field cfg-text" data-cfg-key="camera_backchannel_groups" data-cfg-parse="json" rows="3" placeholder='{"camera.garage": "lorex_nvr", "camera.well": "lorex_nvr"}'>${jsnV(d.config?.camera_backchannel_groups)}</textarea></div>
@@ -5939,7 +5939,7 @@ ${this._renderExcludedEntities(d)}
       "Cameras": "cameras", "Diagnostics": "cameras",
       "Doorbell Training": "cameras",
       "Floor Plan Editor": "home", "Wellbeing Context": "home",
-      "JARVIS Character & Research": "home", "Document Library": "home",
+      "BOZO Character & Research": "home", "Document Library": "home",
       // ── Settings audit (9.166.0): new cards grouped into existing sub-sections.
       // Keys use literal '&' because textContent decodes the HTML '&amp;' entity.
       "Opening Watch": "cameras",
@@ -6075,7 +6075,7 @@ ${this._renderExcludedEntities(d)}
           }
           await this._fetchLiveData();
         } catch (e) {
-          console.warn("JARVIS: lockdown toggle failed", e);
+          console.warn("BOZO: lockdown toggle failed", e);
         } finally {
           ldBtn.disabled = false;
         }
@@ -7054,7 +7054,7 @@ ${this._renderExcludedEntities(d)}
       this._annSpeakersSave(arr);
     }));
 
-    // #540/#552: "Say Something" (Chat tab) — type a message and have JARVIS
+    // #540/#552: "Say Something" (Chat tab) — type a message and have BOZO
     // speak it (person-framed with a recipient, a broadcast without). The speaker
     // picker targets one media_player, or all announcement speakers when blank.
     const _annSpeakerSel = this.shadowRoot.getElementById("announce-speaker");
@@ -8282,7 +8282,7 @@ ${this._renderExcludedEntities(d)}
   }
 
   _camName(entity) {
-    // JARVIS-only display name (v7.94.0): camera_names map → picker name →
+    // BOZO-only display name (v7.94.0): camera_names map → picker name →
     // entity tail. Mirrors server-side camera.display_name.
     const cfg = (this._liveData && this._liveData.config) || {};
     const custom = (cfg.camera_names || {})[entity];
@@ -8340,7 +8340,7 @@ ${this._renderExcludedEntities(d)}
         img = document.createElement("img");
         feed.prepend(img);
         // Escalating fallback chain (v7.94.0): MJPEG stream → proxy stills →
-        // JARVIS backend snapshot. WebRTC-only Nest cams fail BOTH proxy
+        // BOZO backend snapshot. WebRTC-only Nest cams fail BOTH proxy
         // tiers (no MJPEG; no stills while idle), which used to leave the
         // tile blank in an error loop.
         img.addEventListener("error", () => {
@@ -8361,7 +8361,7 @@ ${this._renderExcludedEntities(d)}
       img.src = tok
         ? `/api/camera_proxy_stream/${src}?token=${encodeURIComponent(tok)}`
         : `/api/camera_proxy_stream/${src}`;
-      // A camera that already escalated to the JARVIS tier will fail both
+      // A camera that already escalated to the BOZO tier will fail both
       // proxy tiers again — skip the blank-flash and go straight there.
       if (this._camModeByEntity[entity] === "jarvis") {
         this._camJarvisFallback(entity);
@@ -8449,7 +8449,7 @@ ${this._renderExcludedEntities(d)}
     if (btn) btn.textContent = b.enabled ? "✕ DISABLE" : "◉ ENABLE";
     const ents = b.entities || [];
     if (!b.enabled) {
-      body.innerHTML = `<div class="mmwave-empty">Off — enable to let JARVIS use wearable context. Health readings are never diagnosed or alarmed on.</div>`;
+      body.innerHTML = `<div class="mmwave-empty">Off — enable to let BOZO use wearable context. Health readings are never diagnosed or alarmed on.</div>`;
       return;
     }
     if (!ents.length) {
@@ -8524,7 +8524,7 @@ ${this._renderExcludedEntities(d)}
       : "";
 
     // Whole-home power sensor selector + peak threshold (#476). Pick the meter
-    // explicitly so JARVIS doesn't auto-latch onto the wrong sensor (e.g. a
+    // explicitly so BOZO doesn't auto-latch onto the wrong sensor (e.g. a
     // Powerwall max-discharge entity) and cry "over peak". Live reading shown so
     // the choice is verifiable; export is labelled and never counts as import.
     const cands = e.candidates || [];
@@ -8641,7 +8641,7 @@ ${this._renderExcludedEntities(d)}
         <div class="intr-snap-meta">${this._esc((snap.camera || "").replace("camera.", "").replace(/_/g, " "))} · ${this._esc(when)}</div>
       </div>`;
     } else {
-      html += `<div class="mmwave-empty">No intrusion snapshots captured. This stays empty unless JARVIS confirms an intruder on camera.</div>`;
+      html += `<div class="mmwave-empty">No intrusion snapshots captured. This stays empty unless BOZO confirms an intruder on camera.</div>`;
     }
     if (s.false_alarms_24h) {
       html += `<div class="intr-fa">${s.false_alarms_24h} false alarm${s.false_alarms_24h === 1 ? "" : "s"} called off in the last 24h</div>`;
@@ -8654,11 +8654,11 @@ ${this._renderExcludedEntities(d)}
       <select class="cfg-field intr-timeout" data-cfg-key="intrusion_response_timeout">${this._optsLabeled([['60','1 min'],['120','2 min'],['180','3 min'],['300','5 min'],['600','10 min']], String(this._intrTimeout || 120))}</select>
     </div>`;
     html += `<div class="intr-timeout-row">
-      <label>Confirm Frigate person with JARVIS vision before alarming</label>
+      <label>Confirm Frigate person with BOZO vision before alarming</label>
       <button class="toggle-btn ${this._liveData?.config?.intrusion_vision_confirm !== false ? 'on' : 'off'}" data-cfg-key="intrusion_vision_confirm" data-cfg-val="${this._liveData?.config?.intrusion_vision_confirm !== false ? 'false' : 'true'}">${this._liveData?.config?.intrusion_vision_confirm !== false ? 'ON' : 'OFF'}</button>
     </div>`;
     html += `<div class="intr-timeout-row">
-      <label>Stay silent when JARVIS's own cameras clearly show no one (recommended) — turn OFF to stay ever-vigilant and alert on any unanswered activity</label>
+      <label>Stay silent when BOZO's own cameras clearly show no one (recommended) — turn OFF to stay ever-vigilant and alert on any unanswered activity</label>
       <button class="toggle-btn ${this._liveData?.config?.intrusion_vision_veto !== false ? 'on' : 'off'}" data-cfg-key="intrusion_vision_veto" data-cfg-val="${this._liveData?.config?.intrusion_vision_veto !== false ? 'false' : 'true'}">${this._liveData?.config?.intrusion_vision_veto !== false ? 'ON' : 'OFF'}</button>
     </div>`;
     html += `<div class="intr-timeout-row">
@@ -8739,7 +8739,7 @@ ${this._renderExcludedEntities(d)}
     const damped = ((res.learning || {}).damped_patterns || []).length;
     let html = "";
     if (damped) {
-      html += `<div class="ilog-learned">JARVIS has learned ${damped} benign pattern${damped === 1 ? "" : "s"} — low-confidence alerts for these stay quiet.</div>`;
+      html += `<div class="ilog-learned">BOZO has learned ${damped} benign pattern${damped === 1 ? "" : "s"} — low-confidence alerts for these stay quiet.</div>`;
     }
     for (const e of evs) {
       const when = new Date((e.ts || 0) * 1000).toLocaleString();
@@ -8843,7 +8843,7 @@ ${this._renderExcludedEntities(d)}
         `<span class="mutes-chip cat">${this._esc(c)} <span class="mutes-tag">category</span><button class="mutes-x" data-unmute-category="${this._esc(c)}" title="Unmute">✕</button></span>`).join("");
       html += `</div>`;
     } else if (!m.all) {
-      html += `<div class="mmwave-empty">Nothing muted. JARVIS announces about everything it observes. Mute an entity above (or say/run <code>jarvis.shush</code>) to silence announcements about it without excluding it.</div>`;
+      html += `<div class="mmwave-empty">Nothing muted. BOZO announces about everything it observes. Mute an entity above (or say/run <code>jarvis.shush</code>) to silence announcements about it without excluding it.</div>`;
     }
     body.innerHTML = html;
     body.querySelectorAll("[data-unmute-entity]").forEach(el =>
@@ -8932,7 +8932,7 @@ ${this._renderExcludedEntities(d)}
           + `<span class="voices-meta">${esc(p.count)} sample${p.count === 1 ? "" : "s"}</span>`
           + `<button class="btn voices-forget" data-voice-forget="${esc(p.name)}" title="Forget this voiceprint">✕</button></div>`
         ).join("")
-      : `<div class="mmwave-empty">No enrolled voices yet. Record a short sample below to teach JARVIS a voice.</div>`;
+      : `<div class="mmwave-empty">No enrolled voices yet. Record a short sample below to teach BOZO a voice.</div>`;
     const localOn = !!v.local_enabled;
     body.innerHTML = `
       <div class="faces-section voices-section">
@@ -9137,14 +9137,14 @@ ${this._renderExcludedEntities(d)}
     html += `</div>`;
 
     // ── Section 1b: Known guests & friends (curated, with notes) — #549 ──
-    // Recurring visitors JARVIS should recognize, each with a free-text note of
+    // Recurring visitors BOZO should recognize, each with a free-text note of
     // how the household wants them treated. Distinct from Section 2, which is
     // whatever the backend happened to recognize recently.
     const guests = Array.isArray(f.guests) ? f.guests : [];
     const notesOn = f.guest_notes_in_context !== false;   // default on
     html += `<div class="faces-section">
-      <div class="faces-section-head"><span>Known Guests &amp; Friends</span><span class="faces-section-sub">recurring visitors &mdash; and how JARVIS should treat them</span></div>
-      <div class="faces-src-row"><label>Share these notes with JARVIS's reasoning <span class="mode-bind-sub">off &rarr; the guest is still recognized, but the note text isn't sent to the model</span></label><button class="toggle-btn ${notesOn ? 'on' : 'off'}" data-guest-notes-toggle data-next="${notesOn ? 'false' : 'true'}">${notesOn ? 'ON' : 'OFF'}</button></div>`;
+      <div class="faces-section-head"><span>Known Guests &amp; Friends</span><span class="faces-section-sub">recurring visitors &mdash; and how BOZO should treat them</span></div>
+      <div class="faces-src-row"><label>Share these notes with BOZO's reasoning <span class="mode-bind-sub">off &rarr; the guest is still recognized, but the note text isn't sent to the model</span></label><button class="toggle-btn ${notesOn ? 'on' : 'off'}" data-guest-notes-toggle data-next="${notesOn ? 'false' : 'true'}">${notesOn ? 'ON' : 'OFF'}</button></div>`;
     if (guests.length) {
       html += `<div class="guests-list">` + guests.map(g => {
         const nm = g.name || "";
@@ -9156,7 +9156,7 @@ ${this._renderExcludedEntities(d)}
         </div>`;
       }).join("") + `</div>`;
     } else {
-      html += `<div class="mmwave-empty">No known guests yet. Add a recurring friend or visitor your camera recognizes, with a note on how JARVIS should treat them (e.g. &ldquo;best friend, fine to be here alone&rdquo;, &ldquo;don't disturb&rdquo;, &ldquo;let me know when he arrives&rdquo;).</div>`;
+      html += `<div class="mmwave-empty">No known guests yet. Add a recurring friend or visitor your camera recognizes, with a note on how BOZO should treat them (e.g. &ldquo;best friend, fine to be here alone&rdquo;, &ldquo;don't disturb&rdquo;, &ldquo;let me know when he arrives&rdquo;).</div>`;
     }
     html += `<div class="guest-add-row">
       <input id="guest-add-name" class="cfg-text" type="text" placeholder="Name (as your camera recognizes them)">
@@ -9193,7 +9193,7 @@ ${this._renderExcludedEntities(d)}
     html += `</div>`;
 
     if (f.recognition_source) {
-      html += `<div class="faces-src">Reading identities from: <b>${this._esc(String(f.recognition_source))}</b> · each snapshot is the frame captured when JARVIS recognized the face (falls back to the live camera view until the next sighting).</div>`;
+      html += `<div class="faces-src">Reading identities from: <b>${this._esc(String(f.recognition_source))}</b> · each snapshot is the frame captured when BOZO recognized the face (falls back to the live camera view until the next sighting).</div>`;
     }
 
     // Shared suggestions for the "Name this face" fields: existing residents, so
@@ -9723,7 +9723,7 @@ ${this._renderExcludedEntities(d)}
     if (!cal.n) {
       return `<div style="${top}">
         <div style="font-weight:600;margin-bottom:6px">Judgment calibration</div>
-        <div class="diag-detail">No judged decisions yet — this appears once JARVIS's decisions accrue outcomes.</div></div>`;
+        <div class="diag-detail">No judged decisions yet — this appears once BOZO's decisions accrue outcomes.</div></div>`;
     }
     const pct = (v) => v == null ? "—" : Math.round(v * 100) + "%";
     const bars = (cal.bins || []).filter(b => b.count > 0).map(b => {
@@ -10140,7 +10140,7 @@ ${this._renderExcludedEntities(d)}
   }
 
   _wireCameraSettings() {
-    // Camera on/off toggles — choose which cameras JARVIS uses (v7.94.0).
+    // Camera on/off toggles — choose which cameras BOZO uses (v7.94.0).
     const applyDisabled = async (next, msg) => {
       try {
         await this._hass.callWS({ type: "jarvis/update_config", key: "disabled_cameras", value: JSON.stringify(next) });
@@ -10267,7 +10267,7 @@ ${this._renderExcludedEntities(d)}
         .map(([p, n]) => `${esc(p)}×${n}`).join("  ") || "none";
       const lines = [];
       lines.push(`<div class="cam-diag-line">${tileLine}</div>`);
-      lines.push(`<div class="cam-diag-line"><b>HA CAMERAS</b> ${plats}${/nest/.test(plats) ? "" : "  <span class='cam-diag-bad'>— NO nest-platform entities: the Google Nest integration isn't delivering cameras to HA. Fix that first (SDM credentials / integration setup); JARVIS can only consume what HA has.</span>"}</div>`);
+      lines.push(`<div class="cam-diag-line"><b>HA CAMERAS</b> ${plats}${/nest/.test(plats) ? "" : "  <span class='cam-diag-bad'>— NO nest-platform entities: the Google Nest integration isn't delivering cameras to HA. Fix that first (SDM credentials / integration setup); BOZO can only consume what HA has.</span>"}</div>`);
       const p = res?.probe;
       if (p) {
         lines.push(`<div class="cam-diag-line"><b>${esc(p.entity_id)}</b>  state=${esc(p.state)}  platform=${esc(p.platform || "?")}${p.attrs?.frontend_stream_type ? "  stream=" + esc(p.attrs.frontend_stream_type) : ""}</div>`);
@@ -10339,7 +10339,7 @@ ${this._renderExcludedEntities(d)}
   }
 
   _camJarvisFallback(entity) {
-    // Last tier: frames through JARVIS's backend registry (Nest event media,
+    // Last tier: frames through BOZO's backend registry (Nest event media,
     // stream-wake) over WS. Slower cadence — stream-wake isn't free.
     if (entity !== this._activeCam) return;
     this._camMode = "jarvis";
@@ -10350,7 +10350,7 @@ ${this._renderExcludedEntities(d)}
     const img = feed && feed.querySelector("img");
     if (!img || !this._hass) return;
     const strip = this.shadowRoot?.querySelector("#cam-strip");
-    if (strip) strip.innerHTML = `<span>SRC <b>${this._esc(this._camName(entity))}</b></span><span>JARVIS SNAPSHOT</span>`;
+    if (strip) strip.innerHTML = `<span>SRC <b>${this._esc(this._camName(entity))}</b></span><span>BOZO SNAPSHOT</span>`;
     const hint = (text) => {
       let d = feed.querySelector(".cam-none");
       if (!d) { d = document.createElement("div"); d.className = "cam-none"; feed.appendChild(d); }
@@ -10373,8 +10373,8 @@ ${this._renderExcludedEntities(d)}
         // command not existing because HA wasn't restarted after updating.
         const m = String(err?.message || err?.code || err || "");
         hint(/unknown|not.*found|invalid.*type/i.test(m)
-          ? "JARVIS SNAPSHOT UNAVAILABLE — restart Home Assistant to load the updated integration, then refresh."
-          : `JARVIS SNAPSHOT ERROR — ${m.slice(0, 120)}`);
+          ? "BOZO SNAPSHOT UNAVAILABLE — restart Home Assistant to load the updated integration, then refresh."
+          : `BOZO SNAPSHOT ERROR — ${m.slice(0, 120)}`);
       }
     };
     shot();
@@ -13437,7 +13437,7 @@ if (!customElements.get("jarvis-panel")) {
 }
 
 console.info(
-  "%c JARVIS Panel %c v7.94.0 ",
+  "%c BOZO Panel %c v7.94.0 ",
   "color: #00f2fe; background: #050709; padding: 2px 6px;",
   "color: #567685; background: #0a0d12; padding: 2px 6px;"
 );

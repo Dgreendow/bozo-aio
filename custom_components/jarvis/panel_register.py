@@ -22,7 +22,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 PANEL_URL_PATH:       Final = "jarvis"
-PANEL_TITLE:          Final = "JARVIS"
+PANEL_TITLE:          Final = "BOZO"
 PANEL_ICON:           Final = "mdi:robot-outline"
 PANEL_WEBCOMPONENT:   Final = "jarvis-panel"
 PANEL_STATIC_URL:     Final = "/jarvis_panel_static"
@@ -30,7 +30,7 @@ PANEL_JS_FILENAME:    Final = "jarvis-panel.js"
 
 # Command Center — the operational HUD (separate sidebar entry, same static dir)
 CMD_URL_PATH:         Final = "jarvis-command"
-CMD_TITLE:            Final = "Command Center"
+CMD_TITLE:            Final = "BOZO Command Center"
 CMD_ICON:             Final = "mdi:hexagon-multiple-outline"
 CMD_WEBCOMPONENT:     Final = "jarvis-command"
 CMD_JS_FILENAME:      Final = "jarvis-command.js"

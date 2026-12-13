@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "provider_menu": {
-        "title": "JARVIS — Add a Provider",
+        "title": "BOZO — Add a Provider",
         "description": "{note}",
         "menu_options": {
           "groq": "Groq",
@@ -15,44 +15,44 @@
         }
       },
       "groq": {
-        "title": "JARVIS — Groq",
+        "title": "BOZO — Groq",
         "data": {
           "api_key": "Groq API key"
         }
       },
       "openai": {
-        "title": "JARVIS — OpenAI",
+        "title": "BOZO — OpenAI",
         "data": {
           "api_key": "OpenAI API key"
         }
       },
       "anthropic": {
-        "title": "JARVIS — Anthropic",
+        "title": "BOZO — Anthropic",
         "data": {
           "api_key": "Anthropic API key"
         }
       },
       "gemini": {
-        "title": "JARVIS — Gemini",
+        "title": "BOZO — Gemini",
         "data": {
           "api_key": "Gemini API key"
         }
       },
       "custom": {
-        "title": "JARVIS — Custom Provider",
+        "title": "BOZO — Custom Provider",
         "data": {
           "api_key": "API key (optional, if the endpoint requires one)",
           "custom_base_url": "API base URL (OpenAI-compatible)"
         }
       },
       "ollama": {
-        "title": "JARVIS — Ollama",
+        "title": "BOZO — Ollama",
         "data": {
           "ollama_base_url": "Base URL (leave blank for the default local Ollama endpoint)"
         }
       },
       "finish": {
-        "title": "JARVIS — Finish Setup",
+        "title": "BOZO — Finish Setup",
         "description": "{note}",
         "data": {
           "llm_provider": "Main Agent provider",
@@ -60,7 +60,7 @@
         }
       },
       "finish_model": {
-        "title": "JARVIS — Conversation Model",
+        "title": "BOZO — Conversation Model",
         "data": {
           "model": "Conversation model"
         }
@@ -75,14 +75,14 @@
       "no_providers": "No LLM providers are configured. Add a provider key or endpoint in the LLM section first."
     },
     "abort": {
-      "already_configured": "JARVIS is already configured.",
-      "import_failed": "Found a JARVIS config but no usable LLM (no API key and no local endpoint)."
+      "already_configured": "BOZO is already configured.",
+      "import_failed": "Found a BOZO config but no usable LLM (no API key and no local endpoint)."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "JARVIS — Configure",
+        "title": "BOZO — Configure",
         "menu_options": {
           "llm": "LLM — manage provider keys",
           "core": "Core — persona, directive, conversation model",
@@ -94,7 +94,7 @@
         }
       },
       "llm": {
-        "title": "JARVIS — LLM",
+        "title": "BOZO — LLM",
         "description": "{note}",
         "menu_options": {
           "groq": "Groq",
@@ -107,44 +107,44 @@
         }
       },
       "groq": {
-        "title": "JARVIS — Groq",
+        "title": "BOZO — Groq",
         "data": {
           "api_key": "Groq API key"
         }
       },
       "openai": {
-        "title": "JARVIS — OpenAI",
+        "title": "BOZO — OpenAI",
         "data": {
           "api_key": "OpenAI API key"
         }
       },
       "anthropic": {
-        "title": "JARVIS — Anthropic",
+        "title": "BOZO — Anthropic",
         "data": {
           "api_key": "Anthropic API key"
         }
       },
       "gemini": {
-        "title": "JARVIS — Gemini",
+        "title": "BOZO — Gemini",
         "data": {
           "api_key": "Gemini API key"
         }
       },
       "custom": {
-        "title": "JARVIS — Custom Provider",
+        "title": "BOZO — Custom Provider",
         "data": {
           "api_key": "API key (optional, if the endpoint requires one)",
           "custom_base_url": "API base URL (OpenAI-compatible)"
         }
       },
       "ollama": {
-        "title": "JARVIS — Ollama",
+        "title": "BOZO — Ollama",
         "data": {
           "ollama_base_url": "Base URL (leave blank for the default local Ollama endpoint)"
         }
       },
       "core": {
-        "title": "JARVIS — Core",
+        "title": "BOZO — Core",
         "description": "Persona, directive, and conversation model.",
         "data": {
           "honorific": "Address me as",
@@ -157,13 +157,13 @@
         }
       },
       "core_model": {
-        "title": "JARVIS — Conversation Model",
+        "title": "BOZO — Conversation Model",
         "data": {
           "model": "Conversation model"
         }
       },
       "routing": {
-        "title": "JARVIS — Routing",
+        "title": "BOZO — Routing",
         "description": "pick which HA areas are bedrooms (for sleep detection), which media_player group to use for broadcasts, and your phone notify service.",
         "data": {
           "bedroom_areas": "Bedroom areas (for sleep detection during quiet hours)",
@@ -177,7 +177,7 @@
         }
       },
       "observer": {
-        "title": "JARVIS — Observer Mode",
+        "title": "BOZO — Observer Mode",
         "description": "Configure each Observer model tier and its quiet hours. Review is optional and only runs when configured.",
         "menu_options": {
           "classifier": "Classifier (Tier 1 — cheap)",
@@ -188,43 +188,43 @@
         }
       },
       "classifier": {
-        "title": "JARVIS — Classifier Provider",
+        "title": "BOZO — Classifier Provider",
         "data": {
           "classifier_provider": "Classifier model provider"
         }
       },
       "classifier_model": {
-        "title": "JARVIS — Classifier Model",
+        "title": "BOZO — Classifier Model",
         "data": {
           "classifier_model": "Classifier model"
         }
       },
       "reasoning": {
-        "title": "JARVIS — Reasoning Provider",
+        "title": "BOZO — Reasoning Provider",
         "data": {
           "reasoning_provider": "Reasoning model provider"
         }
       },
       "reasoning_model": {
-        "title": "JARVIS — Reasoning Model",
+        "title": "BOZO — Reasoning Model",
         "data": {
           "reasoning_model": "Reasoning model"
         }
       },
       "review": {
-        "title": "JARVIS — Review Provider",
+        "title": "BOZO — Review Provider",
         "data": {
           "review_provider": "Review model provider"
         }
       },
       "review_model": {
-        "title": "JARVIS — Review Model",
+        "title": "BOZO — Review Model",
         "data": {
           "review_model": "Review model"
         }
       },
       "observer_settings": {
-        "title": "JARVIS — Observer Settings",
+        "title": "BOZO — Observer Settings",
         "data": {
           "observer_enabled": "Enable observer mode",
           "observer_quiet_start": "Quiet hours start (HH:MM)",
@@ -232,8 +232,8 @@
         }
       },
       "identity": {
-        "title": "JARVIS — Identity",
-        "description": "per-person recognition, so JARVIS tailors itself to who's speaking. Works with no special hardware using presence and (if set up) camera face recognition. Voice fingerprinting is the most accurate but needs a local GPU, so it's off by default.",
+        "title": "BOZO — Identity",
+        "description": "per-person recognition, so BOZO tailors itself to who's speaking. Works with no special hardware using presence and (if set up) camera face recognition. Voice fingerprinting is the most accurate but needs a local GPU, so it's off by default.",
         "data": {
           "identity_enabled": "Recognize who's speaking",
           "identity_voice_fingerprint": "Voice fingerprinting (requires a local GPU)",
@@ -248,7 +248,7 @@
         }
       },
       "email": {
-        "title": "JARVIS — Email",
+        "title": "BOZO — Email",
         "description": "Read-only inbox access. The IMAP password is read from Home Assistant's secrets.yaml — add it there under the key below (default jarvis_imap_password); it is never stored in the panel config.",
         "data": {
           "imap_enabled": "Enable email reading",
@@ -261,7 +261,7 @@
         }
       },
       "agents": {
-        "title": "JARVIS — Agents",
+        "title": "BOZO — Agents",
         "description": "Specialised sub-agents and autonomy.\n\n⚠️ FRIDAY (background automator) can CONTROL DEVICES, run scenes, and run scripts on its own — unlike every other sub-agent, which is read-only. Leave it OFF unless you understand that it can actuate your home autonomously. To enable it you must also tick the acknowledgement box.",
         "data": {
           "friday_automator": "Enable FRIDAY automator (can control devices) — advanced",
@@ -283,8 +283,8 @@
   },
   "issues": {
     "llm_unavailable": {
-      "title": "JARVIS reasoning backend unavailable",
-      "description": "JARVIS couldn't reach its reasoning model, so it's running in limited mode — device control, status, and scenes still work. Reason: {detail}\n\nOpen the JARVIS panel → Settings and check your provider, model, and API key. If your provider retired the model, re-select it from the list. This notice clears automatically once reasoning is working again."
+      "title": "BOZO reasoning backend unavailable",
+      "description": "BOZO couldn't reach its reasoning model, so it's running in limited mode — device control, status, and scenes still work. Reason: {detail}\n\nOpen the BOZO panel → Settings and check your provider, model, and API key. If your provider retired the model, re-select it from the list. This notice clears automatically once reasoning is working again."
     }
   }
 }

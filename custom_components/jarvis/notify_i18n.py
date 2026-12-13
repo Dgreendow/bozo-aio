@@ -271,7 +271,7 @@ MESSAGES: dict[str, dict[str, str]] = {
 def title(key: str, lang: str | None) -> str:
     """Localized notification title for ``key`` (English fallback)."""
     table = TITLES.get(key, {})
-    return table.get(_norm(lang)) or table.get(_FALLBACK) or "JARVIS"
+    return table.get(_norm(lang)) or table.get(_FALLBACK) or "BOZO"
 
 
 def message(key: str, lang: str | None, **params) -> str:

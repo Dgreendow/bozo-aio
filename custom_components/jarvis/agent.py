@@ -1480,7 +1480,7 @@ def _assistant_name() -> str:
         from . import bozo
         return bozo.assistant_name()
     except Exception:  # noqa: BLE001
-        return "JARVIS"
+        return "BOZO"
 
 
 def _num_arg(value, default: float) -> float:
@@ -2908,7 +2908,7 @@ async def _exec_send_notification(hass: HomeAssistant, args: dict) -> str:
     domain, name = svc.split(".", 1)
     try:
         await hass.services.async_call(
-            domain, name, {"message": message, "title": "JARVIS"}, blocking=True)
+            domain, name, {"message": message, "title": "BOZO"}, blocking=True)
     except Exception as exc:
         return json.dumps({"error": f"notification failed: {exc}"})
     _NOTIFY_SEND_TS.append(now)

@@ -1,6 +1,6 @@
 {
   "domain": "jarvis",
-  "name": "JARVIS AI Assistant",
+  "name": "BOZO",
   "after_dependencies": [
     "conversation",
     "stt",
@@ -34,5 +34,5 @@
     "anthropic>=0.39.0",
     "pypdf>=4.0.0"
   ],
-  "version": "9.185.10"
+  "version": "9.185.11"
 }

@@ -344,7 +344,7 @@ class JarvisSentinel:
                 domain, service = notify_svc.split(".", 1)
                 await self.hass.services.async_call(
                     domain, service,
-                    {"title": "JARVIS", "message": text},
+                    {"title": "BOZO", "message": text},
                     blocking=False,
                 )
         except Exception as exc:

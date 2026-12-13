@@ -1,3 +1,10 @@
+## [9.185.11] — Bozo fork: rename JARVIS to BOZO in the UI
+
+- Sidebar entries are now "BOZO" and "BOZO Command Center".
+- Integration name (HACS / Integrations list), settings screens, panel text and
+  push-notification titles now say BOZO. Internal ids (domain `jarvis`, URLs,
+  services, entities, config files) are unchanged so nothing breaks.
+
 ## [9.185.10] — Bozo fork: per-speaker volume caps
 
 - New config `bozo_speaker_max_volume`: `{"media_player.x": 25}` (percent, or 0-1).

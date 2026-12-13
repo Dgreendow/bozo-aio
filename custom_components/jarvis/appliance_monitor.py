@@ -1126,7 +1126,7 @@ async def _announce_done(sensor: _SensorState, appliance_label: str) -> None:
                             svc_domain, svc_name = notify_svc.split(".", 1)
                             await hass.services.async_call(
                                 svc_domain, svc_name,
-                                {"message": message, "title": "JARVIS"},
+                                {"message": message, "title": "BOZO"},
                                 blocking=False,
                             )
                     except Exception as exc:

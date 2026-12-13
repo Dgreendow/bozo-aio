@@ -2058,7 +2058,7 @@ def _register_services(
             await hass.services.async_call(
                 domain, service,
                 {
-                    "title": "JARVIS",
+                    "title": "BOZO",
                     "message": "This is a test notification from JARVIS. If you see this, phone notifications are working.",
                 },
                 blocking=False,

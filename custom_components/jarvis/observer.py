@@ -1092,7 +1092,7 @@ async def _send_notification(message: str, *, urgency: str) -> None:
         return
     try:
         domain, service = notify_service.split(".", 1)
-        title = "JARVIS" if urgency != "critical" else "⚠ JARVIS URGENT"
+        title = "BOZO" if urgency != "critical" else "⚠ BOZO URGENT"
         payload = {"title": title, "message": message}
         try:
             from . import driving_mode
