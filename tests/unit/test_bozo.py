@@ -358,3 +358,31 @@ def test_camera_question_detection(load):
                "close the garage door", "any packages at the front door",
                "what time is it", ""):
         assert not f(no), no
+
+
+def test_camera_aliases(load, monkeypatch):
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[2] / "custom_components"
+           / "jarvis" / "camera.py").read_text()
+    a = src.index("def _alias_camera")
+    b = src.index("def resolve_camera_entity")
+    jc = load("jarvis_config")
+    monkeypatch.setattr(jc, "get", lambda k, d=None: (
+        {"driveway": "camera.driveway_2", "front yard": "camera.garage_3"}
+        if k == "bozo_camera_aliases" else d))
+    import types
+    pkg = types.ModuleType("pkg")
+    pkg.jarvis_config = jc
+    ns = {"HomeAssistant": object}
+    code = src[a:b].replace("from . import jarvis_config", "jarvis_config = _jc")
+    ns["_jc"] = jc
+    exec(code, ns)
+    f = ns["_alias_camera"]
+    h = FakeHass()
+    h.states.set("camera.driveway_2", "idle")
+    h.states.set("camera.garage_3", "idle")
+    assert f(h, "driveway") == "camera.driveway_2"
+    assert f(h, "the driveway camera") == "camera.driveway_2"
+    assert f(h, "Front Yard") == "camera.garage_3"
+    assert f(h, "backyard") is None
+    assert f(FakeHass(), "driveway") is None

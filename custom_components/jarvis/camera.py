@@ -871,6 +871,30 @@ def _camera_catalog(hass: HomeAssistant) -> list:
     return out
 
 
+def _alias_camera(hass: HomeAssistant, ref: str):
+    """Entity for a spoken phrase via ``bozo_camera_aliases`` ({phrase: entity_id}),
+    or None. A phrase matches when it equals the reference or appears inside it
+    ("the driveway camera" contains "driveway"); the longest phrase wins. Only a
+    live camera entity is returned. Never raises."""
+    try:
+        from . import jarvis_config
+        amap = jarvis_config.get("bozo_camera_aliases", {}) or {}
+        if not isinstance(amap, dict) or not ref:
+            return None
+        r = " ".join(str(ref).lower().replace("_", " ").split())
+        best = None
+        for phrase, eid in amap.items():
+            p = " ".join(str(phrase).lower().replace("_", " ").split())
+            if not p or not isinstance(eid, str):
+                continue
+            if (r == p or f" {p} " in f" {r} ") and (best is None or len(p) > len(best[0])):
+                if hass.states.get(eid) is not None:
+                    best = (p, eid)
+        return best[1] if best else None
+    except Exception:
+        return None
+
+
 def resolve_camera_entity(hass: HomeAssistant, ref: str):
     """Map a spoken/guessed camera reference to a real entity to analyse.
 
@@ -884,6 +908,15 @@ def resolve_camera_entity(hass: HomeAssistant, ref: str):
     try:
         if ref.startswith("camera.") and hass.states.get(ref) is not None:
             return ref, None
+    except Exception:
+        pass
+    # Bozo: explicit spoken-name → entity aliases (config ``bozo_camera_aliases``,
+    # e.g. {"driveway": "camera.driveway_2"}). Checked first, so the owner decides
+    # what "the driveway" means regardless of entity names or areas.
+    try:
+        hit = _alias_camera(hass, ref)
+        if hit:
+            return hit, None
     except Exception:
         pass
     cams = _camera_catalog(hass)

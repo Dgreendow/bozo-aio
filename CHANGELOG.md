@@ -1,3 +1,10 @@
+## [9.185.16] — Bozo fork: camera name aliases
+
+- New `bozo_camera_aliases` config map ({"driveway": "camera.driveway_2"}).
+  "Look at the driveway" / "the driveway camera" now go straight to the mapped
+  entity, ahead of friendly-name / area matching. A phrase matches when it equals
+  or appears inside what was said; the longest phrase wins.
+
 ## [9.185.15] — Bozo fork: "look at the camera" actually looks
 
 - If you ask to look at a camera or outdoor area ("what's going on in the
